@@ -11,8 +11,14 @@ const glue = resolve(here, "..", "pkg", "node.js");
 const {
 	sizes,
 	generateKey,
+	generateKeyFromSeed,
+	derivePublicKey,
+	generateCompressedSecretKey,
+	expandCompressedSecretKey,
 	encapsulate,
+	encapsulateDeterministic,
 	decapsulate,
+	decapsulateCompressed,
 	// The default export (`init`): the nodejs glue auto-initializes, so this is
 	// a callable no-op in Node. Importing it as a named property because the glue
 	// normalizer makes module.exports callable (the function itself carries the
@@ -90,6 +96,66 @@ describe("constant-time decapsulation", () => {
 		expect(decapsulate(secretKey, ciphertext).length).toBe(S.sharedSecret);
 		const garbage = new Uint8Array(S.ciphertext).fill(0xab);
 		expect(decapsulate(secretKey, garbage).length).toBe(S.sharedSecret);
+	});
+});
+
+describe("deterministic key generation", () => {
+	it("same seed yields same keypair; different seed yields different pk", () => {
+		const seedA = new Uint8Array(32).fill(0xab);
+		const seedB = new Uint8Array(32).fill(0xcd);
+		const a = generateKeyFromSeed(seedA);
+		const b = generateKeyFromSeed(seedA);
+		expect(a.publicKey).toEqual(b.publicKey);
+		expect(a.secretKey).toEqual(b.secretKey);
+		const c = generateKeyFromSeed(seedB);
+		expect(a.publicKey).not.toEqual(c.publicKey);
+	});
+});
+
+describe("derivePublicKey", () => {
+	it("extracts the pk embedded in the sk", () => {
+		const { publicKey, secretKey } = generateKey();
+		expect(derivePublicKey(secretKey)).toEqual(publicKey);
+	});
+
+	it("the derived pk round-trips through encapsulate/decapsulate", () => {
+		const { publicKey, secretKey } = generateKey();
+		const pk = derivePublicKey(secretKey);
+		const { ciphertext, sharedSecret } = encapsulate(pk);
+		expect(decapsulate(secretKey, ciphertext)).toEqual(sharedSecret);
+	});
+});
+
+describe("deterministic encapsulation", () => {
+	it("same pk + seed yield same ciphertext and shared secret", () => {
+		const { publicKey } = generateKey();
+		const seed = new Uint8Array(32).fill(0x42);
+		const a = encapsulateDeterministic(publicKey, seed);
+		const b = encapsulateDeterministic(publicKey, seed);
+		expect(a.ciphertext).toEqual(b.ciphertext);
+		expect(a.sharedSecret).toEqual(b.sharedSecret);
+		expect(decapsulate(generateKeyFromSeed(seed).secretKey, a.ciphertext)).not.toEqual(
+			a.sharedSecret,
+		);
+	});
+});
+
+describe("compressed decapsulation key", () => {
+	it("expand -> encapsulate -> decapsulate matches", () => {
+		const csk = generateCompressedSecretKey();
+		expect(csk.length).toBe(S.compressedSecretKey);
+		const { publicKey, secretKey } = expandCompressedSecretKey(csk);
+		const { ciphertext, sharedSecret } = encapsulate(publicKey);
+		expect(decapsulate(secretKey, ciphertext)).toEqual(sharedSecret);
+		expect(decapsulateCompressed(csk, ciphertext)).toEqual(sharedSecret);
+	});
+
+	it("expand is deterministic", () => {
+		const csk = generateCompressedSecretKey();
+		const a = expandCompressedSecretKey(csk);
+		const b = expandCompressedSecretKey(csk);
+		expect(a.publicKey).toEqual(b.publicKey);
+		expect(a.secretKey).toEqual(b.secretKey);
 	});
 });
 

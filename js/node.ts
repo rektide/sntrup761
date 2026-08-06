@@ -14,8 +14,14 @@ import {
 	initSync,
 	sizes,
 	generateKey,
+	generateKeyFromSeed,
+	derivePublicKey,
+	generateCompressedSecretKey,
+	expandCompressedSecretKey,
 	encapsulate,
+	encapsulateDeterministic,
 	decapsulate,
+	decapsulateCompressed,
 } from "./web/sntrup761.js";
 
 const wasmPath = fileURLToPath(new URL("./web/sntrup761_bg.wasm", import.meta.url));
@@ -29,6 +35,12 @@ export {
 	init,
 	sizes,
 	generateKey,
+	generateKeyFromSeed,
+	derivePublicKey,
+	generateCompressedSecretKey,
+	expandCompressedSecretKey,
 	encapsulate,
+	encapsulateDeterministic,
 	decapsulate,
+	decapsulateCompressed,
 };

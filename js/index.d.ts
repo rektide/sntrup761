@@ -94,6 +94,24 @@ export function sizes(): Sizes;
 /** Generate a keypair using host-provided randomness. */
 export function generateKey(): KeyPair;
 
+/**
+ * Deterministically generate a keypair from a 32-byte seed. The same seed
+ * always yields the same keypair.
+ */
+export function generateKeyFromSeed(seed: Uint8Array): KeyPair;
+
+/**
+ * Derive the public key embedded in a full secret key, without exposing any
+ * secret material. (Upstream: `impl From<&DecapsulationKey> for EncapsulationKey`.)
+ */
+export function derivePublicKey(secretKey: Uint8Array): Uint8Array;
+
+/** Generate a compressed secret key (32-byte seed) using host randomness. */
+export function generateCompressedSecretKey(): Uint8Array;
+
+/** Expand a compressed secret key into the full keypair. */
+export function expandCompressedSecretKey(compressedSecretKey: Uint8Array): KeyPair;
+
 // ---------------------------------------------------------------------------
 // Encapsulation (ecap)
 // ---------------------------------------------------------------------------
@@ -103,6 +121,15 @@ export function generateKey(): KeyPair;
  * @throws if `publicKey` is not exactly 1158 bytes.
  */
 export function encapsulate(publicKey: Uint8Array): Encapsulated;
+
+/**
+ * Deterministically encapsulate from a 32-byte seed. The same `publicKey` and
+ * `seed` always produce the same ciphertext and shared secret.
+ */
+export function encapsulateDeterministic(
+	publicKey: Uint8Array,
+	seed: Uint8Array,
+): Encapsulated;
 
 // ---------------------------------------------------------------------------
 // Decapsulation (dcap)
@@ -115,3 +142,14 @@ export function encapsulate(publicKey: Uint8Array): Encapsulated;
  * @throws if inputs are not their exact expected sizes.
  */
 export function decapsulate(secretKey: Uint8Array, ciphertext: Uint8Array): Uint8Array;
+
+/**
+ * Decapsulate using a compressed secret key. Expands the full key internally
+ * and decapsulates in one step. To decapsulate multiple ciphertexts with the
+ * same compressed key, prefer {@link expandCompressedSecretKey} once then
+ * {@link decapsulate} for each.
+ */
+export function decapsulateCompressed(
+	compressedSecretKey: Uint8Array,
+	ciphertext: Uint8Array,
+): Uint8Array;
