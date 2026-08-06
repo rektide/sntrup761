@@ -68,6 +68,9 @@ mod rq;
 mod utils;
 mod zx;
 
+#[cfg(feature = "wasm")]
+mod wasm;
+
 pub use error::Error;
 
 use core::fmt::{self, Debug, Formatter};

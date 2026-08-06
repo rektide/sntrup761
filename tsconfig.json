@@ -1,0 +1,22 @@
+{
+	"compilerOptions": {
+		"target": "es2023",
+		"module": "esnext",
+		"moduleResolution": "bundler",
+		"strict": true,
+		"noEmit": true,
+		"skipLibCheck": true,
+		"types": ["node"],
+		"lib": ["es2023", "dom"]
+	},
+	"include": [
+		"js/**/*.d.ts",
+		"js/**/*.ts",
+		"scripts/**/*.ts",
+		"tests/**/*.ts",
+		"tsdown.config.ts"
+	],
+	"exclude": [
+		"js/node.ts"
+	]
+}

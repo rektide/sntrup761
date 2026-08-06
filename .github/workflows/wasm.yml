@@ -1,0 +1,64 @@
+name: wasm
+
+on:
+  pull_request:
+    paths:
+      - "src/**"
+      - "crates/**"
+      - "js/**"
+      - "scripts/**"
+      - "tests/**"
+      - "Cargo.toml"
+      - "package.json"
+      - "tsconfig.json"
+      - "tsdown.config.ts"
+      - "vitest.config.ts"
+      - ".github/workflows/wasm.yml"
+  push:
+    branches: main
+    paths:
+      - "src/**"
+      - "crates/**"
+      - "js/**"
+      - "scripts/**"
+      - "tests/**"
+      - "Cargo.toml"
+      - "package.json"
+      - "tsconfig.json"
+      - "tsdown.config.ts"
+      - "vitest.config.ts"
+      - ".github/workflows/wasm.yml"
+
+env:
+  CARGO_TERM_COLOR: always
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: stable
+          targets: wasm32-unknown-unknown
+      - uses: jetli/wasm-pack-action@v0.4.0
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: cargo check (wasm feature)
+        run: cargo check --target wasm32-unknown-unknown --features wasm
+      - name: Build wasm package
+        run: node scripts/build.ts
+      - name: Typecheck
+        run: pnpm typecheck
+      - name: Test
+        run: pnpm test
