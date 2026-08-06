@@ -13,7 +13,7 @@ keywords = ["crypto", "post-quantum", "ntru", "ntruprime", "wasm"]
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-sntrup761 = { path = "../../vendor/sntrup761", features = ["kgen", "ecap", "dcap", "js"] }
+sntrup761 = { git = "https://github.com/mikelodder7/sntrup761", rev = "153b305", features = ["kgen", "ecap", "dcap", "js"] }
 wasm-bindgen = "0.2"
 getrandom = { version = "0.4", features = ["wasm_js"] }
 rand = "0.10"

@@ -1,7 +1,6 @@
 [workspace]
 resolver = "2"
 members = ["crates/sntrup761-wasm"]
-exclude = ["vendor/sntrup761"]
 
 [workspace.package]
 version = "0.1.0"

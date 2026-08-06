@@ -28,7 +28,7 @@ Upstream is **already wasm-ready**: `#![no_std]`, an explicit `js` feature wirin
 
 | Concern | Decision |
 |---|---|
-| Source acquisition | **Git submodule** at `vendor/sntrup761/`, pinned to `153b305`. Frozen, auditable, patchable. |
+| Source acquisition | **Cargo git dep with pinned rev** `153b305`: `sntrup761 = { git = "...", rev = "153b305" }`. Frozen via `Cargo.lock`, fully jj-trackable. Switched from a git submodule after empirically confirming jj 0.40 drops submodule gitlinks on colocated export (`git ls-tree HEAD vendor` empty after `jj commit`). |
 | wasm targets | **All three**: `--target web` (browsers/Deno/Bun), `--target bundler` (webpack/vite/rollup), `--target nodejs`. Emitted into `pkg/{web,bundler,nodejs}/`, routed via `package.json` conditional `exports`. |
 | JS API shape | **Faithful/direct functional** — map each Rust op to a JS function over `Uint8Array`. No invented OOP layer; types are represented by their canonical serialized byte form. |
 | Scope | **Full surface**, delivered in waves of commits. |
@@ -38,11 +38,11 @@ Upstream is **already wasm-ready**: `#![no_std]`, an explicit `js` feature wirin
 ```mermaid
 flowchart TD
   subgraph "source"
-    VENDOR["vendor/sntrup761<br/>(submodule @ 153b305)"]
+    GIT["sntrup761 @ rev 153b305<br/>(Cargo git dep, pinned in Cargo.lock)"]
   end
   subgraph "Rust shim"
     SHIM["crates/sntrup761-wasm<br/>src/lib.rs<br/>#[wasm_bindgen] fns"]
-    SHIM -->|path dep + features<br/>kgen,ecap,dcap,js| VENDOR
+    SHIM -->|git dep + features<br/>kgen,ecap,dcap,js| GIT
   end
   subgraph "build pipeline"
     SCRIPT["scripts/build.ts"]
@@ -96,9 +96,8 @@ RNG strategy in the shim: each `(rng)`-taking op calls `rand_chacha::ChaCha20Rng
 
 ```
 sntrup761-wasm/
-├── vendor/sntrup761/              # submodule pinned @ 153b305
 ├── crates/sntrup761-wasm/         # Rust shim crate
-│   ├── Cargo.toml                 # path dep ../../vendor/sntrup761
+│   ├── Cargo.toml                 # git dep sntrup761 @ rev 153b305
 │   └── src/lib.rs
 ├── src/                           # TS wrapper = published npm entry
 │   ├── index.ts
