@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "..");
-const pkgWasm = resolve(root, "pkg", "nodejs", "sntrup761_wasm_bg.wasm");
+const pkgWasm = resolve(root, "pkg", "web", "sntrup761_wasm_bg.wasm");
 
 /** Build the wasm package if the glue is missing, so `vitest run` just works. */
 export default function setup(): Promise<void> {

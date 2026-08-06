@@ -1,14 +1,18 @@
 #!/usr/bin/env node
 /**
- * Build the sntrup761-wasm crate for all three consumer targets.
+ * Build the sntrup761-wasm crate — ESM native, no CommonJS.
  *
- * wasm-pack produces a different JS glue per `--target` (the .wasm binary
- * itself is identical across targets; only the loader differs):
- *   - web     : ES module, streaming fetch (browsers, Deno, Bun)
+ * wasm-pack produces ESM glue per `--target` (the .wasm binary is identical
+ * across targets; only the loader differs):
+ *   - web     : ES module, streaming fetch (browsers, Deno, Bun, modern bundlers)
  *   - bundler : ES module, import.meta.url (webpack/vite/rollup)
- *   - nodejs  : CommonJS, fs.readFileSync (Node)
  *
- * Output lands in pkg/<target>/. Run via `node scripts/build.ts`.
+ * Node can't use the web glue's `fetch` (it can't load `file://` URLs), and we
+ * refuse to ship CommonJS. So `src/node.js` is a tiny ESM shim that reads the
+ * wasm from disk via `node:fs` and seeds the web glue's `initSync` — that, not
+ * a wasm-pack `--target nodejs` (CJS) build, is what the `node` export resolves to.
+ *
+ * Output lands in pkg/. Run via `node scripts/build.ts`.
  */
 import { spawn } from "node:child_process";
 import { copyFile, readFile, rm, writeFile } from "node:fs/promises";
@@ -20,10 +24,11 @@ const root = resolve(here, "..");
 const crateDir = resolve(root, "crates", "sntrup761-wasm");
 const pkgDir = resolve(root, "pkg");
 
-const targets = ["web", "bundler", "nodejs"] as const;
+/** wasm-pack ESM targets. No `nodejs` (CJS) target — Node gets src/node.js. */
+const targets = ["web", "bundler"] as const;
 
 /** Spawn a child process, inheriting stdio, resolving on clean exit. */
-function run(cmd: string, args: string[], cwd = root): Promise<void> {
+function run(cmd: string, args: string[] = [], cwd = root): Promise<void> {
   return new Promise((execResolve, execReject) => {
     const proc = spawn(cmd, args, { stdio: "inherit", cwd });
     proc.on("error", execReject);
@@ -35,10 +40,9 @@ function run(cmd: string, args: string[], cwd = root): Promise<void> {
 }
 
 /**
- * Assemble the publishable package at `pkg/`: a top-level `package.json` with
- * conditional exports routing browser/node/bundler to their glue, plus the
- * shared typed declarations. The per-target `package.json` files wasm-pack
- * emits are removed (they describe standalone single-target packages).
+ * Assemble the publishable package at `pkg/`: a top-level `package.json`
+ * (`"type": "module"`) with conditional exports routing node/browser/import to
+ * the right ESM entry, plus the shared typed declarations and the dual LICENSE.
  */
 async function assemble(): Promise<void> {
   const rootPkg = JSON.parse(
@@ -58,66 +62,40 @@ async function assemble(): Promise<void> {
     sideEffects: false,
     publishConfig: { access: "public" },
     // Legacy fields for resolvers that ignore `exports`.
-    main: "./nodejs/sntrup761_wasm.js",
+    main: "./node.js",
     module: "./bundler/sntrup761_wasm.js",
     browser: "./web/sntrup761_wasm.js",
     types: "./index.d.ts",
     exports: {
       ".": {
         types: "./index.d.ts",
+        node: "./node.js",
         browser: "./web/sntrup761_wasm.js",
-        node: "./nodejs/sntrup761_wasm.js",
         import: "./bundler/sntrup761_wasm.js",
         default: "./web/sntrup761_wasm.js",
       },
     },
-    files: ["web", "bundler", "nodejs", "index.d.ts", "LICENSE-MIT", "LICENSE-APACHE"],
+    files: ["web", "bundler", "node.js", "index.d.ts", "LICENSE-MIT", "LICENSE-APACHE"],
   };
   await writeFile(resolve(pkgDir, "package.json"), `${JSON.stringify(publishable, null, 2)}\n`);
+  // Top-level ESM assets sourced from src/. (node.js is emitted by tsdown.)
   await copyFile(resolve(root, "src", "index.d.ts"), resolve(pkgDir, "index.d.ts"));
-  // Carry the dual LICENSE into the published package (we redistribute upstream's
-  // compiled code, so its MIT/Apache attribution must travel with the wasm).
+  // Dual LICENSE travels with the redistributed upstream wasm.
   await Promise.all(
     ["LICENSE-MIT", "LICENSE-APACHE"].map((l) =>
       copyFile(resolve(root, l), resolve(pkgDir, l)),
     ),
   );
-  // The top-level package.json is `"type": "module"`, which is correct for the
-  // web/bundler ESM glue but breaks the nodejs CommonJS glue (`exports.X = ...`).
-  // Keep a per-dir nodejs/package.json {"type":"commonjs"} override (Node reads
-  // the nearest package.json for module type). Drop the wasm-pack package.jsons
-  // from web/bundler (they inherit the top-level ESM setting). Also strip the
-  // per-target `.gitignore` (`*`) wasm-pack writes — npm pack honors nested
-  // .gitignore files and would otherwise exclude the wasm itself.
-  await writeFile(resolve(pkgDir, "nodejs", "package.json"), `{"type":"commonjs"}\n`);
+  // Strip the per-target `*` .gitignore wasm-pack writes (npm pack honors nested
+  // .gitignore and would otherwise exclude the wasm itself) and the per-target
+  // package.jsons (web/bundler inherit the top-level `"type": "module"`).
   await Promise.all(
-    targets.map((t) => rm(resolve(pkgDir, t, ".gitignore"), { force: true })),
+    targets.flatMap((t) => [
+      rm(resolve(pkgDir, t, ".gitignore"), { force: true }),
+      rm(resolve(pkgDir, t, "package.json"), { force: true }),
+    ]),
   );
-  await Promise.all(
-    ["web", "bundler"].map((t) => rm(resolve(pkgDir, t, "package.json"), { force: true })),
-  );
-
-  // The nodejs glue auto-initializes (synchronous wasm load) but never sets a
-  // callable default export — so `import init from "sntrup761-wasm"; await init()`
-  // throws `init is not a function` (Node's CJS->ESM interop makes the default
-  // the whole module.exports object). The web/bundler glues export a real async
-  // init as default. To make `await init()` portable across all targets — and
-  // honest against `src/index.d.ts`'s `export default function init` — append a
-  // normalizer that turns module.exports into a callable no-op init while keeping
-  // every named export (cjs-module-lexer still detects the `exports.X = ` lines).
-  const nodeGluePath = resolve(pkgDir, "nodejs", "sntrup761_wasm.js");
-  const nodeGlue = await readFile(nodeGluePath, "utf8");
-  const normalizer = [
-    "",
-    "// sntrup761-wasm: normalize default export so `import init` is a callable",
-    "// no-op (the wasm auto-initializes above). Named exports are preserved.",
-    "const __sntrup761_init = () => Promise.resolve();",
-    "Object.assign(__sntrup761_init, module.exports);",
-    "module.exports = __sntrup761_init;",
-    "",
-  ].join("\n");
-  await writeFile(nodeGluePath, nodeGlue.endsWith(normalizer.trim()) ? nodeGlue : nodeGlue + normalizer);
-  process.stdout.write("assembled pkg/package.json + pkg/index.d.ts + nodejs init shim\n");
+  process.stdout.write("assembled pkg/ (ESM native: web + bundler + node.js)\n");
 }
 
 async function main(): Promise<void> {
@@ -136,10 +114,15 @@ async function main(): Promise<void> {
     ]);
   }
 
+  // Emit the Node ESM shim (src/node.ts) via tsdown at the es2023 target. The
+  // web glue + node builtins stay external — this emits a thin modern ESM file.
+  process.stdout.write("\n=== tsdown (src/node.ts -> pkg/node.js) ===\n");
+  await run(resolve(root, "node_modules", ".bin", "tsdown"));
+
   process.stdout.write("\n=== assembling publishable package ===\n");
   await assemble();
 
-  process.stdout.write("\n=== build complete: pkg/{web,bundler,nodejs}/ + unified package.json ===\n");
+  process.stdout.write("\n=== build complete: pkg/ (ESM native, no CommonJS) ===\n");
 }
 
 main().catch((err: unknown) => {

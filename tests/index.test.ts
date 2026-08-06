@@ -3,10 +3,11 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// The nodejs glue auto-initializes on load (reads the wasm synchronously), so
-// no init() is needed for these tests. They exercise the built pkg/nodejs glue.
+// The Node entry (pkg/node.js) auto-initializes the web glue's wasm via
+// initSync + node:fs at import, so no init() is needed for these tests. It's
+// pure ESM — the package ships no CommonJS.
 const here = dirname(fileURLToPath(import.meta.url));
-const glue = resolve(here, "..", "pkg", "nodejs", "sntrup761_wasm.js");
+const glue = resolve(here, "..", "pkg", "node.js");
 const {
   sizes,
   generateKey,

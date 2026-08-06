@@ -1,10 +1,12 @@
 /**
  * sntrup761-wasm — typed declarations for the JS-facing API.
  *
- * Runtime is the wasm-bindgen generated glue, built per target (web / bundler /
- * nodejs) and routed via `package.json` conditional exports. This declaration
- * file types the common surface shared by all targets; it overrides the
- * generated `.d.ts` (which types tuple returns as bare `object`).
+ * Runtime is ESM native: a wasm-bindgen `web` target (browsers/Deno/Bun/modern
+ * bundlers) plus a `bundler` target, with a tiny `node.js` shim that seeds the
+ * web glue from `node:fs` for Node. No CommonJS ships. `package.json`
+ * conditional `exports` route each environment to the right entry. This
+ * declaration file types the common surface shared by all entries; it overrides
+ * the generated `.d.ts` (which types tuple returns as bare `object`).
  *
  * The function names mirror the upstream Rust API, translated to camelCase:
  * upstream `generate_key` → `generateKey`, `EncapsulationKey::encapsulate` →

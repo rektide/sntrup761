@@ -10,7 +10,7 @@ This package exposes the same KEM surface upstream does: key generation, encapsu
 pnpm add sntrup761-wasm
 ```
 
-The package ships three wasm-bindgen targets — `web` (browsers, Deno, Bun), `nodejs` (Node), and `bundler` (webpack/vite/rollup) — and `package.json` conditional `exports` route your environment to the right one automatically.
+The package is **ESM native** (no CommonJS): a wasm-bindgen `web` target (browsers, Deno, Bun, modern bundlers) and `bundler` target (webpack/vite/rollup), plus a tiny `node.js` shim emitted from TypeScript via tsdown that reads the wasm from `node:fs`. `package.json` conditional `exports` route your environment to the right entry automatically.
 
 ## Usage
 
@@ -26,10 +26,10 @@ const received = decapsulate(secretKey, ciphertext);
 // sharedSecret === received
 ```
 
-Under the hood, the package ships three wasm-bindgen targets — `web` (browsers, Deno, Bun), `nodejs` (Node), and `bundler` (webpack/vite/rollup) — and `package.json` conditional `exports` route your environment to the right one:
+Under the hood, the package is **ESM native — no CommonJS**. It ships a wasm-bindgen `web` target (browsers, Deno, Bun, modern bundlers — `fetch`-based) and a `bundler` target (webpack/vite/rollup — `import.meta.url`-based), plus a tiny `node.js` shim that reads the wasm from `node:fs` and seeds the web glue's `initSync` (Node's `fetch` can't load `file://` URLs, and we refuse to ship CJS). `package.json` conditional `exports` route your environment to the right entry:
 
 - **Browser / Bundler**: `init()` fetches and instantiates the wasm asynchronously. It must complete before the first call.
-- **Node**: the glue reads and compiles the wasm synchronously at import time (so functions are usable immediately), and `init()` is a no-op. It exists purely so the `await init()` line above is portable — you don't have to branch your code by environment.
+- **Node**: the `node.js` shim reads and compiles the wasm synchronously at import time (so functions are usable immediately), and `init()` is a no-op. It exists purely so the `await init()` line above is portable — you don't have to branch your code by environment.
 
 `init()` is idempotent in all targets.
 
@@ -86,7 +86,7 @@ Decapsulation is IND-CCA2 secure with implicit rejection: it always returns a 32
 Requires Rust, [wasm-pack][wasm-pack], and the `wasm32-unknown-unknown` target.
 
 ```
-pnpm build        # builds all three targets into pkg/ and assembles the package
+pnpm build        # wasm-pack (web+bundler) + tsdown (node.js) + assemble into pkg/
 pnpm typecheck    # tsgo (TypeScript 7) on src/ + tests
 pnpm test         # vitest (builds pkg/ if needed, then runs the suite)
 ```
