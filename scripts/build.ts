@@ -55,12 +55,13 @@ async function assemble(): Promise<void> {
     repository: rootPkg.repository,
     bugs: rootPkg.bugs,
     type: "module",
+    sideEffects: false,
+    publishConfig: { access: "public" },
     // Legacy fields for resolvers that ignore `exports`.
     main: "./nodejs/sntrup761_wasm.js",
     module: "./bundler/sntrup761_wasm.js",
     browser: "./web/sntrup761_wasm.js",
     types: "./index.d.ts",
-    sideEffects: false,
     exports: {
       ".": {
         types: "./index.d.ts",
@@ -70,17 +71,29 @@ async function assemble(): Promise<void> {
         default: "./web/sntrup761_wasm.js",
       },
     },
-    files: ["web", "bundler", "nodejs", "index.d.ts"],
+    files: ["web", "bundler", "nodejs", "index.d.ts", "LICENSE-MIT", "LICENSE-APACHE"],
   };
   await writeFile(resolve(pkgDir, "package.json"), `${JSON.stringify(publishable, null, 2)}\n`);
   await copyFile(resolve(root, "src", "index.d.ts"), resolve(pkgDir, "index.d.ts"));
+  // Carry the dual LICENSE into the published package (we redistribute upstream's
+  // compiled code, so its MIT/Apache attribution must travel with the wasm).
+  await Promise.all(
+    ["LICENSE-MIT", "LICENSE-APACHE"].map((l) =>
+      copyFile(resolve(root, l), resolve(pkgDir, l)),
+    ),
+  );
   // The top-level package.json is `"type": "module"`, which is correct for the
   // web/bundler ESM glue but breaks the nodejs CommonJS glue (`exports.X = ...`).
   // Override the module type per directory: nodejs is CommonJS; web/bundler
   // inherit the top-level ESM setting, so just drop their wasm-pack package.jsons.
+  // Also strip the per-target `.gitignore` (`*`) wasm-pack writes — npm pack
+  // honors nested .gitignore files and would otherwise exclude the wasm itself.
   await writeFile(resolve(pkgDir, "nodejs", "package.json"), `{"type":"commonjs"}\n`);
   await Promise.all(
-    ["web", "bundler"].map((t) => rm(resolve(pkgDir, t, "package.json"), { force: true })),
+    targets.flatMap((t) => [
+      rm(resolve(pkgDir, t, "package.json"), { force: true }),
+      rm(resolve(pkgDir, t, ".gitignore"), { force: true }),
+    ]),
   );
   process.stdout.write("assembled pkg/package.json + pkg/index.d.ts\n");
 }

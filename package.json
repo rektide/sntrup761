@@ -5,7 +5,8 @@
 	"scripts": {
 		"build": "node scripts/build.ts",
 		"typecheck": "tsgo --noEmit",
-		"test": "vitest run"
+		"test": "vitest run",
+		"release": "node scripts/build.ts && npm publish ./pkg"
 	},
 	"repository": {
 		"type": "git",
