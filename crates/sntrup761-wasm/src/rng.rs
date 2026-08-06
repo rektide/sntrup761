@@ -1,4 +1,9 @@
-//! Host-entropy RNG seeding.
+//! Host-entropy RNG seeding, mirroring upstream's `zx.rs`.
+//!
+//! Upstream's `zx.rs` (`zx::random::{random_small, random_tsmall}`) provides
+//! the randomness layer that polynomial sampling draws from. The shim's analog
+//! is a single CSPRNG seeded from the host, passed to upstream's `impl
+//! CryptoRng` entry points.
 
 use rand::SeedableRng;
 use rand_chacha::ChaCha20Rng;

@@ -1,5 +1,9 @@
-//! JS-marshalling helpers: building JS objects from Rust byte slices and
-//! validating fixed-size inputs.
+//! Internal helpers, mirroring upstream's `utils.rs`.
+//!
+//! Upstream's `utils.rs` holds the internal plumbing (`create_cipher`,
+//! `derive_key`, `decapsulate_inner`) that the public API in `lib.rs` calls
+//! into. Here it holds the JS-marshalling plumbing: building JS objects from
+//! Rust byte slices (for tuple returns) and validating fixed-size inputs.
 
 use js_sys::{Object, Reflect, Uint8Array};
 use wasm_bindgen::prelude::*;
