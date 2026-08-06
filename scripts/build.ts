@@ -11,7 +11,7 @@
  * Output lands in pkg/<target>/. Run via `node scripts/build.ts`.
  */
 import { spawn } from "node:child_process";
-import { rm } from "node:fs/promises";
+import { copyFile, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -34,6 +34,57 @@ function run(cmd: string, args: string[], cwd = root): Promise<void> {
   });
 }
 
+/**
+ * Assemble the publishable package at `pkg/`: a top-level `package.json` with
+ * conditional exports routing browser/node/bundler to their glue, plus the
+ * shared typed declarations. The per-target `package.json` files wasm-pack
+ * emits are removed (they describe standalone single-target packages).
+ */
+async function assemble(): Promise<void> {
+  const rootPkg = JSON.parse(
+    await readFile(resolve(root, "package.json"), "utf8"),
+  ) as Record<string, unknown>;
+  const publishable = {
+    name: rootPkg.name,
+    version: rootPkg.version,
+    description: rootPkg.description,
+    keywords: rootPkg.keywords,
+    author: rootPkg.author,
+    license: rootPkg.license,
+    homepage: rootPkg.homepage,
+    repository: rootPkg.repository,
+    bugs: rootPkg.bugs,
+    type: "module",
+    // Legacy fields for resolvers that ignore `exports`.
+    main: "./nodejs/sntrup761_wasm.js",
+    module: "./bundler/sntrup761_wasm.js",
+    browser: "./web/sntrup761_wasm.js",
+    types: "./index.d.ts",
+    sideEffects: false,
+    exports: {
+      ".": {
+        types: "./index.d.ts",
+        browser: "./web/sntrup761_wasm.js",
+        node: "./nodejs/sntrup761_wasm.js",
+        import: "./bundler/sntrup761_wasm.js",
+        default: "./web/sntrup761_wasm.js",
+      },
+    },
+    files: ["web", "bundler", "nodejs", "index.d.ts"],
+  };
+  await writeFile(resolve(pkgDir, "package.json"), `${JSON.stringify(publishable, null, 2)}\n`);
+  await copyFile(resolve(root, "src", "index.d.ts"), resolve(pkgDir, "index.d.ts"));
+  // The top-level package.json is `"type": "module"`, which is correct for the
+  // web/bundler ESM glue but breaks the nodejs CommonJS glue (`exports.X = ...`).
+  // Override the module type per directory: nodejs is CommonJS; web/bundler
+  // inherit the top-level ESM setting, so just drop their wasm-pack package.jsons.
+  await writeFile(resolve(pkgDir, "nodejs", "package.json"), `{"type":"commonjs"}\n`);
+  await Promise.all(
+    ["web", "bundler"].map((t) => rm(resolve(pkgDir, t, "package.json"), { force: true })),
+  );
+  process.stdout.write("assembled pkg/package.json + pkg/index.d.ts\n");
+}
+
 async function main(): Promise<void> {
   process.stdout.write("cleaning pkg/\n");
   await rm(pkgDir, { recursive: true, force: true });
@@ -50,7 +101,10 @@ async function main(): Promise<void> {
     ]);
   }
 
-  process.stdout.write("\n=== build complete: pkg/{web,bundler,nodejs}/ ===\n");
+  process.stdout.write("\n=== assembling publishable package ===\n");
+  await assemble();
+
+  process.stdout.write("\n=== build complete: pkg/{web,bundler,nodejs}/ + unified package.json ===\n");
 }
 
 main().catch((err: unknown) => {

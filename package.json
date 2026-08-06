@@ -1,22 +1,35 @@
 {
 	"name": "sntrup761-wasm",
-	"version": "1.0.0",
-	"description": "",
-	"main": "index.js",
+	"version": "0.1.0",
+	"description": "WebAssembly bindings for the sntrup761 post-quantum key encapsulation mechanism (Streamlined NTRU Prime 761)",
 	"scripts": {
-		"test": "echo \"Error: no test specified\" && exit 1"
+		"build": "node scripts/build.ts",
+		"typecheck": "tsgo --noEmit",
+		"test": "echo \"tests pending (Wave 5)\" && exit 1"
 	},
 	"repository": {
 		"type": "git",
 		"url": "git+https://github.com/rektide/sntrup761-wasm.git"
 	},
-	"keywords": [],
+	"keywords": [
+		"crypto",
+		"cryptography",
+		"post-quantum",
+		"ntru",
+		"ntruprime",
+		"kem",
+		"wasm",
+		"sntrup761"
+	],
 	"author": "rektide de la faye",
-	"license": "MIT",
+	"license": "MIT OR Apache-2.0",
 	"type": "module",
 	"bugs": {
 		"url": "https://github.com/rektide/sntrup761-wasm/issues"
 	},
 	"homepage": "https://github.com/rektide/sntrup761-wasm#readme",
-	"module": "sntrup761-wasm.js"
+	"devDependencies": {
+		"@types/node": "^26.1.2",
+		"@typescript/native-preview": "7.0.0-dev.20260707.2"
+	}
 }
