@@ -1,0 +1,11 @@
+[workspace]
+resolver = "2"
+members = ["crates/sntrup761-wasm"]
+exclude = ["vendor/sntrup761"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+authors = ["rektide de la faye"]
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/rektide/sntrup761-wasm"

@@ -1,0 +1,3 @@
+[submodule "vendor/sntrup761"]
+	path = vendor/sntrup761
+	url = https://github.com/mikelodder7/sntrup761
