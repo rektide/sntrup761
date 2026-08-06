@@ -5,7 +5,7 @@
 	"scripts": {
 		"build": "node scripts/build.ts",
 		"typecheck": "tsgo --noEmit",
-		"test": "echo \"tests pending (Wave 5)\" && exit 1"
+		"test": "vitest run"
 	},
 	"repository": {
 		"type": "git",
@@ -30,6 +30,7 @@
 	"homepage": "https://github.com/rektide/sntrup761-wasm#readme",
 	"devDependencies": {
 		"@types/node": "^26.1.2",
-		"@typescript/native-preview": "7.0.0-dev.20260707.2"
+		"@typescript/native-preview": "7.0.0-dev.20260707.2",
+		"vitest": "^4.1.10"
 	}
 }

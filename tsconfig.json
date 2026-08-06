@@ -9,5 +9,5 @@
 		"types": ["node"],
 		"lib": ["esnext", "dom"]
 	},
-	"include": ["src/**/*.d.ts", "src/**/*.ts", "scripts/**/*.ts"]
+	"include": ["src/**/*.d.ts", "src/**/*.ts", "scripts/**/*.ts", "tests/**/*.ts"]
 }
