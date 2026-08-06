@@ -84,18 +84,40 @@ async function assemble(): Promise<void> {
   );
   // The top-level package.json is `"type": "module"`, which is correct for the
   // web/bundler ESM glue but breaks the nodejs CommonJS glue (`exports.X = ...`).
-  // Override the module type per directory: nodejs is CommonJS; web/bundler
-  // inherit the top-level ESM setting, so just drop their wasm-pack package.jsons.
-  // Also strip the per-target `.gitignore` (`*`) wasm-pack writes — npm pack
-  // honors nested .gitignore files and would otherwise exclude the wasm itself.
+  // Keep a per-dir nodejs/package.json {"type":"commonjs"} override (Node reads
+  // the nearest package.json for module type). Drop the wasm-pack package.jsons
+  // from web/bundler (they inherit the top-level ESM setting). Also strip the
+  // per-target `.gitignore` (`*`) wasm-pack writes — npm pack honors nested
+  // .gitignore files and would otherwise exclude the wasm itself.
   await writeFile(resolve(pkgDir, "nodejs", "package.json"), `{"type":"commonjs"}\n`);
   await Promise.all(
-    targets.flatMap((t) => [
-      rm(resolve(pkgDir, t, "package.json"), { force: true }),
-      rm(resolve(pkgDir, t, ".gitignore"), { force: true }),
-    ]),
+    targets.map((t) => rm(resolve(pkgDir, t, ".gitignore"), { force: true })),
   );
-  process.stdout.write("assembled pkg/package.json + pkg/index.d.ts\n");
+  await Promise.all(
+    ["web", "bundler"].map((t) => rm(resolve(pkgDir, t, "package.json"), { force: true })),
+  );
+
+  // The nodejs glue auto-initializes (synchronous wasm load) but never sets a
+  // callable default export — so `import init from "sntrup761-wasm"; await init()`
+  // throws `init is not a function` (Node's CJS->ESM interop makes the default
+  // the whole module.exports object). The web/bundler glues export a real async
+  // init as default. To make `await init()` portable across all targets — and
+  // honest against `src/index.d.ts`'s `export default function init` — append a
+  // normalizer that turns module.exports into a callable no-op init while keeping
+  // every named export (cjs-module-lexer still detects the `exports.X = ` lines).
+  const nodeGluePath = resolve(pkgDir, "nodejs", "sntrup761_wasm.js");
+  const nodeGlue = await readFile(nodeGluePath, "utf8");
+  const normalizer = [
+    "",
+    "// sntrup761-wasm: normalize default export so `import init` is a callable",
+    "// no-op (the wasm auto-initializes above). Named exports are preserved.",
+    "const __sntrup761_init = () => Promise.resolve();",
+    "Object.assign(__sntrup761_init, module.exports);",
+    "module.exports = __sntrup761_init;",
+    "",
+  ].join("\n");
+  await writeFile(nodeGluePath, nodeGlue.endsWith(normalizer.trim()) ? nodeGlue : nodeGlue + normalizer);
+  process.stdout.write("assembled pkg/package.json + pkg/index.d.ts + nodejs init shim\n");
 }
 
 async function main(): Promise<void> {

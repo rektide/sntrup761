@@ -18,6 +18,12 @@ const {
   generateCompressedSecretKey,
   expandCompressedSecretKey,
   decapsulateCompressed,
+  // The default export (`init`): the nodejs glue auto-initializes, so this is
+  // a callable no-op in Node. Importing it as a named property because the glue
+  // normalizer makes module.exports callable (the function itself carries the
+  // named exports as own properties). Locks in the portability contract:
+  // `import init, { generateKey }; await init(); generateKey()` works everywhere.
+  default: init,
 } = await import(glue);
 
 const S = sizes();
@@ -161,5 +167,14 @@ describe("sizes", () => {
       sharedSecret: 32,
       compressedSecretKey: 32,
     });
+  });
+});
+
+describe("init (portability contract)", () => {
+  it("default export is a callable no-op; functions work after await init()", async () => {
+    expect(typeof init).toBe("function");
+    await expect(init()).resolves.toBeUndefined();
+    const { publicKey } = generateKey();
+    expect(publicKey.length).toBe(S.publicKey);
   });
 });

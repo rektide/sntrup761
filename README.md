@@ -14,22 +14,7 @@ The package ships three wasm-bindgen targets — `web` (browsers, Deno, Bun), `n
 
 ## Usage
 
-### Node
-
-The Node glue self-initializes on import (it reads and compiles the wasm synchronously), so no `init()` is needed — just call the functions:
-
-```ts
-import { generateKey, encapsulate, decapsulate } from "sntrup761-wasm";
-
-const { publicKey, secretKey } = generateKey();
-const { ciphertext, sharedSecret } = encapsulate(publicKey);
-const received = decapsulate(secretKey, ciphertext);
-// sharedSecret === received
-```
-
-### Browser / Bundler
-
-The `web`/`bundler` glue loads the wasm asynchronously, so `await init()` once before the first call:
+The same pattern works in every environment — `await init()` once, then call functions:
 
 ```ts
 import init, { generateKey, encapsulate, decapsulate } from "sntrup761-wasm";
@@ -40,6 +25,13 @@ const { ciphertext, sharedSecret } = encapsulate(publicKey);
 const received = decapsulate(secretKey, ciphertext);
 // sharedSecret === received
 ```
+
+Under the hood, the package ships three wasm-bindgen targets — `web` (browsers, Deno, Bun), `nodejs` (Node), and `bundler` (webpack/vite/rollup) — and `package.json` conditional `exports` route your environment to the right one:
+
+- **Browser / Bundler**: `init()` fetches and instantiates the wasm asynchronously. It must complete before the first call.
+- **Node**: the glue reads and compiles the wasm synchronously at import time (so functions are usable immediately), and `init()` is a no-op. It exists purely so the `await init()` line above is portable — you don't have to branch your code by environment.
+
+`init()` is idempotent in all targets.
 
 ## API
 
