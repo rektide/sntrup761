@@ -1,34 +1,28 @@
-//! WebAssembly bindings for the [`sntrup761`] post-quantum KEM.
+//! WebAssembly bindings for the [`sntrup761`] post-quantum key encapsulation mechanism.
 //!
-//! This crate is a thin forwarding layer: every function delegates to
-//! [`sntrup761`] and performs only the marshalling required to cross the
-//! wasm/JS boundary. No cryptographic logic lives here.
+//! This crate is a thin forwarding layer: every function delegates to [`sntrup761`]
+//! and performs only the marshalling required to cross the wasm/JS boundary
+//! (`Uint8Array`/JS-object in, `Uint8Array`/JS-object out). No cryptographic
+//! logic lives here.
+//!
+//! The module layout riffs on upstream's `kgen`/`ecap`/`dcap` feature split:
+//! - [`keygen`] — keypair generation (random, from-seed, compressed) and
+//!   public-key derivation
+//! - [`encaps`] — encapsulation (random, deterministic)
+//! - [`decaps`] — decapsulation (full and compressed secret keys)
+//! - [`consts`] — byte-size queries
+//! - [`rng`] / [`marshal`] — host-RNG and JS-marshalling helpers
+//!
+//! Functions are exported with camelCase JS names via `js_name` so the
+//! wasm-bindgen output is directly usable. Multi-valued Rust returns
+//! (tuples like `(EncapsulationKey, DecapsulationKey)`) are translated to
+//! JS objects with named fields matching the key role.
 //!
 //! [`sntrup761`]: https://github.com/mikelodder7/sntrup761
 
-use rand::SeedableRng;
-use rand_chacha::ChaCha20Rng;
-use wasm_bindgen::prelude::*;
-
-/// Build a fresh CSPRNG seeded from the host's entropy source.
-///
-/// On `wasm32-unknown-unknown`, `getrandom::fill` routes through the `wasm_js`
-/// feature to `crypto.getRandomValues` (browser) or `require("crypto")` (Node),
-/// courtesy of sntrup761's `js` feature.
-fn fresh_rng() -> ChaCha20Rng {
-    let mut seed = [0u8; 32];
-    getrandom::fill(&mut seed).expect("getrandom entropy source failed");
-    ChaCha20Rng::from_seed(seed)
-}
-
-/// Wave 1 smoke test: generate a keypair and return the public key bytes.
-///
-/// Proves the toolchain end-to-end: sntrup761 compiles to wasm32-unknown-unknown,
-/// the `js` feature wires getrandom to `crypto.getRandomValues`, and the
-/// `#[wasm_bindgen]` annotation produces a JS-callable export. Replaced by the
-/// full API surface in Wave 2.
-#[wasm_bindgen]
-pub fn smoke_keygen() -> Vec<u8> {
-    let (public_key, _secret_key) = sntrup761::generate_key(fresh_rng());
-    public_key.as_ref().to_vec()
-}
+mod consts;
+mod decaps;
+mod encaps;
+mod keygen;
+mod marshal;
+mod rng;
