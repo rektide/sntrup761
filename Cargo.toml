@@ -10,6 +10,18 @@ documentation = "https://docs.rs/crate/sntrup761"
 categories = ["algorithms", "cryptography"]
 readme = "README.md"
 edition = "2024"
+exclude = [
+    "/js",
+    "/node_modules",
+    "/pkg",
+    "/scripts",
+    "/tests/*.ts",
+    "/package.json",
+    "/pnpm-lock.yaml",
+    "/tsconfig.json",
+    "/tsdown.config.ts",
+    "/vitest.config.ts",
+]
 
 [lib]
 crate-type = ["rlib", "cdylib"]

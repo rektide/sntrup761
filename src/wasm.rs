@@ -173,10 +173,7 @@ pub fn encapsulate(public_key: &[u8]) -> Result<Object, JsError> {
 /// The same `publicKey` and `seed` always produce the same ciphertext and
 /// shared secret.
 #[wasm_bindgen(js_name = "encapsulateDeterministic")]
-pub fn encapsulate_deterministic(
-    public_key: &[u8],
-    seed: &[u8],
-) -> Result<Object, JsError> {
+pub fn encapsulate_deterministic(public_key: &[u8], seed: &[u8]) -> Result<Object, JsError> {
     let pk = to_js(EncapsulationKey::try_from(public_key))?;
     let (ciphertext, shared_secret) = pk.encapsulate_deterministic(seed32(seed)?);
     Ok(js_pair(
