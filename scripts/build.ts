@@ -75,11 +75,22 @@ async function assemble(): Promise<void> {
         default: "./web/sntrup761_wasm.js",
       },
     },
-    files: ["web", "bundler", "node.js", "index.d.ts", "LICENSE-MIT", "LICENSE-APACHE"],
+    files: [
+      "web",
+      "bundler",
+      "node.js",
+      "index.d.ts",
+      "README.md",
+      "LICENSE-MIT",
+      "LICENSE-APACHE",
+    ],
   };
   await writeFile(resolve(pkgDir, "package.json"), `${JSON.stringify(publishable, null, 2)}\n`);
   // Top-level ESM assets sourced from src/. (node.js is emitted by tsdown.)
-  await copyFile(resolve(root, "src", "index.d.ts"), resolve(pkgDir, "index.d.ts"));
+  await Promise.all([
+    copyFile(resolve(root, "src", "index.d.ts"), resolve(pkgDir, "index.d.ts")),
+    copyFile(resolve(root, "README.md"), resolve(pkgDir, "README.md")),
+  ]);
   // Dual LICENSE travels with the redistributed upstream wasm.
   await Promise.all(
     ["LICENSE-MIT", "LICENSE-APACHE"].map((l) =>
