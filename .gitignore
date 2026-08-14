@@ -3,5 +3,5 @@
 Cargo.lock
 
 # JS / wasm build artifacts
-/node_modules
-/pkg
+/bindings/npm/node_modules
+/bindings/npm/pkg

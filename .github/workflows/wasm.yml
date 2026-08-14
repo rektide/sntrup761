@@ -4,29 +4,19 @@ on:
   pull_request:
     paths:
       - "src/**"
-      - "crates/**"
-      - "js/**"
-      - "scripts/**"
-      - "tests/**"
+      - "bindings/**"
+      - "tests/data/**"
+      - ".cargo/**"
       - "Cargo.toml"
-      - "package.json"
-      - "tsconfig.json"
-      - "tsdown.config.ts"
-      - "vitest.config.ts"
       - ".github/workflows/wasm.yml"
   push:
     branches: main
     paths:
       - "src/**"
-      - "crates/**"
-      - "js/**"
-      - "scripts/**"
-      - "tests/**"
+      - "bindings/**"
+      - "tests/data/**"
+      - ".cargo/**"
       - "Cargo.toml"
-      - "package.json"
-      - "tsconfig.json"
-      - "tsdown.config.ts"
-      - "vitest.config.ts"
       - ".github/workflows/wasm.yml"
 
 env:
@@ -53,12 +43,20 @@ jobs:
         with:
           node-version: "22"
           cache: pnpm
+          cache-dependency-path: bindings/npm/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
-      - name: cargo check (wasm feature)
-        run: cargo check --target wasm32-unknown-unknown --features wasm
+        working-directory: bindings/npm
+      - name: Check wasm adapter
+        run: cargo check --target wasm32-unknown-unknown
+        working-directory: bindings/wasm
+        env:
+          RUSTFLAGS: ""
       - name: Build wasm package
         run: node scripts/build.ts
+        working-directory: bindings/npm
       - name: Typecheck
         run: pnpm typecheck
+        working-directory: bindings/npm
       - name: Test
         run: pnpm test
+        working-directory: bindings/npm

@@ -10,21 +10,7 @@ documentation = "https://docs.rs/crate/sntrup761"
 categories = ["algorithms", "cryptography"]
 readme = "README.md"
 edition = "2024"
-exclude = [
-    "/js",
-    "/node_modules",
-    "/pkg",
-    "/scripts",
-    "/tests/*.ts",
-    "/package.json",
-    "/pnpm-lock.yaml",
-    "/tsconfig.json",
-    "/tsdown.config.ts",
-    "/vitest.config.ts",
-]
-
-[lib]
-crate-type = ["rlib", "cdylib"]
+exclude = ["/bindings"]
 
 [features]
 default = ["kgen", "ecap", "dcap"]
@@ -36,10 +22,6 @@ force-scalar = []
 std = []
 serde = ["dep:serdect"]
 js = ["getrandom/wasm_js"]
-# Build the WebAssembly/JS bindings via `wasm-pack`. Enables std (wasm-bindgen
-# requires it), the full kgen/ecap/dcap API surface, and the `js` getrandom
-# backend. The `#[wasm_bindgen]` wrappers live in `src/wasm.rs`.
-wasm = ["std", "kgen", "ecap", "dcap", "js", "dep:wasm-bindgen", "dep:js-sys"]
 
 [dependencies]
 rand = "0.10.0"
@@ -47,8 +29,6 @@ rand_chacha = "0.10.0"
 subtle = "2"
 getrandom = { version = "0.4", optional = true }
 serdect = { version = "0.4", optional = true }
-wasm-bindgen = { version = "0.2", optional = true }
-js-sys = { version = "0.3", optional = true }
 thiserror = "2.0"
 zeroize = { version = "1", features = ["derive"] }
 
@@ -67,9 +47,6 @@ serde_json = "1"
 [[bench]]
 name = "mod"
 harness = false
-
-[package.metadata.wasm-pack.profile.release]
-wasm-opt = ["-Oz"]
 
 [lints.rust]
 missing_docs = "deny"

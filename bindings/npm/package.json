@@ -1,0 +1,38 @@
+{
+	"name": "sntrup761",
+	"version": "0.4.0",
+	"description": "WebAssembly bindings for the sntrup761 post-quantum key encapsulation mechanism (Streamlined NTRU Prime 761)",
+	"scripts": {
+		"build": "node scripts/build.ts",
+		"typecheck": "tsgo --noEmit",
+		"test": "vitest run",
+		"release": "node scripts/build.ts && npm publish ./pkg"
+	},
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/mikelodder7/sntrup761.git"
+	},
+	"keywords": [
+		"crypto",
+		"cryptography",
+		"post-quantum",
+		"ntru",
+		"ntruprime",
+		"kem",
+		"wasm",
+		"sntrup761"
+	],
+	"author": "Michael Lodder <redmike7@gmail.com>",
+	"license": "MIT OR Apache-2.0",
+	"type": "module",
+	"bugs": {
+		"url": "https://github.com/mikelodder7/sntrup761/issues"
+	},
+	"homepage": "https://github.com/mikelodder7/sntrup761#readme",
+	"devDependencies": {
+		"@types/node": "^26.1.2",
+		"@typescript/native-preview": "7.0.0-dev.20260707.2",
+		"tsdown": "^0.22.14",
+		"vitest": "^4.1.10"
+	}
+}

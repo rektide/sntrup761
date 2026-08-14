@@ -1,6 +1,2 @@
-# Enable native CPU features (NEON/AVX2 SIMD) for benchmarking and native
-# builds. Scoped to native arches only: applying `target-cpu=native` to wasm32
-# overrides the default target features and drops `reference-types`, which
-# disables wasm-bindgen's externref support and breaks `wasm-pack build`.
-[target.'cfg(any(target_arch = "x86_64", target_arch = "aarch64", target_arch = "x86"))']
+[build]
 rustflags = ["-C", "target-cpu=native"]
