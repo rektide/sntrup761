@@ -20,5 +20,5 @@ export default defineConfig({
 	// that context) rather than tsdown's default `.mjs`, matching the rest of
 	// the package.
 	outExtensions: () => ({ js: ".js" }),
-	external: ["node:fs", "node:url", /^\.\/web\//],
+	external: ["node:fs/promises", "node:url", /^\.\/web\//],
 });
