@@ -66,6 +66,14 @@ describe("keygen / encapsulate / decapsulate round-trip", () => {
 		const { ciphertext, sharedSecret } = encapsulate(publicKey);
 		expect(decapsulate(secretKey, ciphertext)).toEqual(sharedSecret);
 	});
+
+	it("returns plain records with enumerable fields", () => {
+		const keyPair = generateKey();
+		expect(Object.keys(keyPair).sort()).toEqual(["publicKey", "secretKey"]);
+
+		const result = encapsulate(keyPair.publicKey);
+		expect(Object.keys(result).sort()).toEqual(["ciphertext", "sharedSecret"]);
+	});
 });
 
 describe("implicit rejection (IND-CCA2)", () => {

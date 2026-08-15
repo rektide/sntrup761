@@ -8,8 +8,7 @@
 //! `Uint8Array`/JS-object out. No cryptographic logic lives here.
 //!
 //! Functions are exported with camelCase JS names via `js_name`. Multi-valued
-//! Rust returns (tuples like `(EncapsulationKey, DecapsulationKey)`) become JS
-//! objects with named fields.
+//! operations convert the core crate's named results into plain JS records.
 //!
 //! Build through `bindings/npm/scripts/build.ts`, which prevents the core
 //! crate's native-only rustflags from leaking into the wasm32 target.
@@ -48,6 +47,9 @@ pub fn sizes() -> Object {
     set("secretKey", sntrup761::SECRET_KEY_SIZE);
     set("ciphertext", sntrup761::CIPHERTEXT_SIZE);
     set("sharedSecret", sntrup761::SHARED_SECRET_SIZE);
-    set("compressedSecretKey", 32);
+    set(
+        "compressedSecretKey",
+        sntrup761::COMPRESSED_SECRET_KEY_SIZE,
+    );
     obj
 }

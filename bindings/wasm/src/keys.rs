@@ -2,20 +2,14 @@ use js_sys::{Object, Uint8Array};
 use sntrup761::{CompressedDecapsulationKey, DecapsulationKey, EncapsulationKey};
 use wasm_bindgen::prelude::*;
 
-use crate::convert::{fresh_rng, js_pair, seed32, to_js};
+use crate::convert::{fresh_rng, key_pair, seed32, to_js};
 
 /// Generate a keypair using host-provided randomness.
 ///
 /// Returns `{ publicKey: Uint8Array(1158), secretKey: Uint8Array(1763) }`.
 #[wasm_bindgen(js_name = "generateKey")]
 pub fn generate_key() -> Object {
-    let (public_key, secret_key) = sntrup761::generate_key(fresh_rng());
-    js_pair(
-        "publicKey",
-        public_key.as_ref(),
-        "secretKey",
-        secret_key.as_ref(),
-    )
+    key_pair(sntrup761::generate_key_pair(fresh_rng()))
 }
 
 /// Deterministically generate a keypair from a 32-byte seed.
@@ -24,13 +18,9 @@ pub fn generate_key() -> Object {
 /// keypair (uses ChaCha20Rng internally).
 #[wasm_bindgen(js_name = "generateKeyFromSeed")]
 pub fn generate_key_from_seed(seed: &[u8]) -> Result<Object, JsError> {
-    let (public_key, secret_key) = sntrup761::generate_key_from_seed(seed32(seed)?);
-    Ok(js_pair(
-        "publicKey",
-        public_key.as_ref(),
-        "secretKey",
-        secret_key.as_ref(),
-    ))
+    Ok(key_pair(sntrup761::generate_key_pair_from_seed(
+        seed32(seed)?,
+    )))
 }
 
 /// Derive the public key embedded in a full secret key.
@@ -59,11 +49,5 @@ pub fn generate_compressed_secret_key() -> Uint8Array {
 #[wasm_bindgen(js_name = "expandCompressedSecretKey")]
 pub fn expand_compressed_secret_key(compressed_secret_key: &[u8]) -> Result<Object, JsError> {
     let compressed = to_js(CompressedDecapsulationKey::try_from(compressed_secret_key))?;
-    let (public_key, secret_key) = compressed.expand();
-    Ok(js_pair(
-        "publicKey",
-        public_key.as_ref(),
-        "secretKey",
-        secret_key.as_ref(),
-    ))
+    Ok(key_pair(sntrup761::KeyPair::from(compressed.expand())))
 }
