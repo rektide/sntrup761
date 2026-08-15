@@ -5,10 +5,10 @@
 //! [`sntrup761::EncapsulationKey::encapsulate`],
 //! [`DecapsulationKey::decapsulate`]) and performs only the boundary work
 //! required to cross the wasm/JS boundary — `&[u8]` ↔ `Uint8Array` in,
-//! `Uint8Array`/JS-object out. No cryptographic logic lives here.
+//! `Uint8Array`/generated result record out. No cryptographic logic lives here.
 //!
 //! Functions are exported with camelCase JS names via `js_name`. Multi-valued
-//! operations convert the core crate's named results into plain JS records.
+//! operations convert the core crate's named results into generated JS records.
 //!
 //! Build through `bindings/npm/scripts/build.ts`, which prevents the core
 //! crate's native-only rustflags from leaking into the wasm32 target.
@@ -23,6 +23,7 @@ use wasm_bindgen::prelude::*;
 
 pub use decapsulation::{decapsulate, decapsulate_compressed};
 pub use encapsulation::{encapsulate, encapsulate_deterministic};
+pub use convert::{WasmEncapsulation, WasmKeyPair};
 pub use keys::{
     derive_public_key, expand_compressed_secret_key, generate_compressed_secret_key, generate_key,
     generate_key_from_seed,

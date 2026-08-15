@@ -1,50 +1,91 @@
-use js_sys::{Object, Reflect, Uint8Array};
+use js_sys::Uint8Array;
 use sntrup761::rand::SeedableRng;
 use sntrup761::rand_chacha::ChaCha20Rng;
 use std::format;
 use wasm_bindgen::prelude::*;
+
+/// A generated keypair represented by its canonical byte encodings.
+///
+/// Call the generated `free()` method after extracting the arrays when
+/// deterministic resource release is required.
+#[wasm_bindgen]
+pub struct WasmKeyPair {
+    public_key: Uint8Array,
+    secret_key: Uint8Array,
+}
+
+#[wasm_bindgen]
+impl WasmKeyPair {
+    /// Encapsulation (public) key.
+    #[wasm_bindgen(getter, js_name = publicKey)]
+    pub fn public_key(&self) -> Uint8Array {
+        self.public_key.clone()
+    }
+
+    /// Decapsulation (secret) key.
+    #[wasm_bindgen(getter, js_name = secretKey)]
+    pub fn secret_key(&self) -> Uint8Array {
+        self.secret_key.clone()
+    }
+}
+
+impl From<sntrup761::KeyPair> for WasmKeyPair {
+    fn from(pair: sntrup761::KeyPair) -> Self {
+        Self {
+            public_key: Uint8Array::from(pair.encapsulation_key.as_ref()),
+            secret_key: Uint8Array::from(pair.decapsulation_key.as_ref()),
+        }
+    }
+}
+
+/// An encapsulation represented by its canonical byte encodings.
+///
+/// Call the generated `free()` method after extracting the arrays when
+/// deterministic resource release is required.
+#[wasm_bindgen]
+pub struct WasmEncapsulation {
+    ciphertext: Uint8Array,
+    shared_secret: Uint8Array,
+}
+
+#[wasm_bindgen]
+impl WasmEncapsulation {
+    /// Ciphertext for the recipient.
+    #[wasm_bindgen(getter)]
+    pub fn ciphertext(&self) -> Uint8Array {
+        self.ciphertext.clone()
+    }
+
+    /// Shared secret established with the recipient.
+    #[wasm_bindgen(getter, js_name = sharedSecret)]
+    pub fn shared_secret(&self) -> Uint8Array {
+        self.shared_secret.clone()
+    }
+}
+
+impl From<sntrup761::Encapsulation> for WasmEncapsulation {
+    fn from(encapsulation: sntrup761::Encapsulation) -> Self {
+        Self {
+            ciphertext: Uint8Array::from(encapsulation.ciphertext.as_ref()),
+            shared_secret: Uint8Array::from(encapsulation.shared_secret.as_ref()),
+        }
+    }
+}
 
 /// Build a fresh CSPRNG seeded from the host's entropy source.
 ///
 /// On `wasm32-unknown-unknown`, `getrandom::fill` routes through the `wasm_js`
 /// feature to `crypto.getRandomValues` (browser) or `require("crypto")` (Node),
 /// courtesy of the adapter crate's `getrandom` configuration.
-pub(crate) fn fresh_rng() -> ChaCha20Rng {
+pub(crate) fn fresh_rng() -> Result<ChaCha20Rng, JsError> {
     let mut seed = [0u8; sntrup761::SEED_SIZE];
-    getrandom::fill(&mut seed).expect("getrandom entropy source failed");
-    ChaCha20Rng::from_seed(seed)
+    to_js(getrandom::fill(&mut seed))?;
+    Ok(ChaCha20Rng::from_seed(seed))
 }
 
 /// Convert a fallible result into a JS-throwable [`JsError`].
 pub(crate) fn to_js<T, E: core::fmt::Display>(res: Result<T, E>) -> Result<T, JsError> {
     res.map_err(|e| JsError::new(&format!("{e}")))
-}
-
-/// Convert a core keypair into the public JavaScript record shape.
-pub(crate) fn key_pair(pair: sntrup761::KeyPair) -> Object {
-    js_pair(
-        "publicKey",
-        pair.encapsulation_key.as_ref(),
-        "secretKey",
-        pair.decapsulation_key.as_ref(),
-    )
-}
-
-/// Convert a core encapsulation into the public JavaScript record shape.
-pub(crate) fn encapsulation(encapsulation: sntrup761::Encapsulation) -> Object {
-    js_pair(
-        "ciphertext",
-        encapsulation.ciphertext.as_ref(),
-        "sharedSecret",
-        encapsulation.shared_secret.as_ref(),
-    )
-}
-
-fn js_pair(name_a: &str, a: &[u8], name_b: &str, b: &[u8]) -> Object {
-    let obj = Object::new();
-    Reflect::set(&obj, &name_a.into(), &Uint8Array::from(a)).expect("set property");
-    Reflect::set(&obj, &name_b.into(), &Uint8Array::from(b)).expect("set property");
-    obj
 }
 
 /// Interpret `seed` as a 32-byte fixed array.

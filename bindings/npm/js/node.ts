@@ -13,6 +13,8 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import {
 	initSync,
+	WasmEncapsulation,
+	WasmKeyPair,
 	sizes,
 	generateKey,
 	generateKeyFromSeed,
@@ -34,6 +36,8 @@ const init = (): Promise<void> => Promise.resolve();
 export {
 	init as default,
 	init,
+	WasmEncapsulation,
+	WasmKeyPair,
 	sizes,
 	generateKey,
 	generateKeyFromSeed,

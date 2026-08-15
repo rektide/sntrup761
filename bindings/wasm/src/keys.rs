@@ -1,15 +1,15 @@
-use js_sys::{Object, Uint8Array};
+use js_sys::Uint8Array;
 use sntrup761::{CompressedDecapsulationKey, DecapsulationKey, EncapsulationKey};
 use wasm_bindgen::prelude::*;
 
-use crate::convert::{fresh_rng, key_pair, seed32, to_js};
+use crate::convert::{WasmKeyPair, fresh_rng, seed32, to_js};
 
 /// Generate a keypair using host-provided randomness.
 ///
 /// Returns `{ publicKey: Uint8Array(1158), secretKey: Uint8Array(1763) }`.
 #[wasm_bindgen(js_name = "generateKey")]
-pub fn generate_key() -> Object {
-    key_pair(sntrup761::generate_key_pair(fresh_rng()))
+pub fn generate_key() -> Result<WasmKeyPair, JsError> {
+    Ok(sntrup761::generate_key_pair(fresh_rng()?).into())
 }
 
 /// Deterministically generate a keypair from a 32-byte seed.
@@ -17,10 +17,8 @@ pub fn generate_key() -> Object {
 /// Returns `{ publicKey, secretKey }`. The same seed always yields the same
 /// keypair (uses ChaCha20Rng internally).
 #[wasm_bindgen(js_name = "generateKeyFromSeed")]
-pub fn generate_key_from_seed(seed: &[u8]) -> Result<Object, JsError> {
-    Ok(key_pair(sntrup761::generate_key_pair_from_seed(
-        seed32(seed)?,
-    )))
+pub fn generate_key_from_seed(seed: &[u8]) -> Result<WasmKeyPair, JsError> {
+    Ok(sntrup761::generate_key_pair_from_seed(seed32(seed)?).into())
 }
 
 /// Derive the public key embedded in a full secret key.
@@ -37,9 +35,9 @@ pub fn derive_public_key(secret_key: &[u8]) -> Result<Uint8Array, JsError> {
 
 /// Generate a compressed secret key (32-byte seed) using host randomness.
 #[wasm_bindgen(js_name = "generateCompressedSecretKey")]
-pub fn generate_compressed_secret_key() -> Uint8Array {
-    let compressed = CompressedDecapsulationKey::generate(fresh_rng());
-    Uint8Array::from(compressed.as_ref())
+pub fn generate_compressed_secret_key() -> Result<Uint8Array, JsError> {
+    let compressed = CompressedDecapsulationKey::generate(fresh_rng()?);
+    Ok(Uint8Array::from(compressed.as_ref()))
 }
 
 /// Expand a compressed secret key into the full keypair.
@@ -47,7 +45,9 @@ pub fn generate_compressed_secret_key() -> Uint8Array {
 /// Returns `{ publicKey, secretKey }`. Reconstructs the 1763-byte secret key
 /// and 1158-byte public key from the 32-byte seed.
 #[wasm_bindgen(js_name = "expandCompressedSecretKey")]
-pub fn expand_compressed_secret_key(compressed_secret_key: &[u8]) -> Result<Object, JsError> {
+pub fn expand_compressed_secret_key(
+    compressed_secret_key: &[u8],
+) -> Result<WasmKeyPair, JsError> {
     let compressed = to_js(CompressedDecapsulationKey::try_from(compressed_secret_key))?;
-    Ok(key_pair(sntrup761::KeyPair::from(compressed.expand())))
+    Ok(sntrup761::KeyPair::from(compressed.expand()).into())
 }

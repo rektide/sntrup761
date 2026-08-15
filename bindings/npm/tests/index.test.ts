@@ -25,6 +25,8 @@ const {
 	// named exports as own properties). Locks in the portability contract:
 	// `import init, { generateKey }; await init(); generateKey()` works everywhere.
 	default: init,
+	WasmKeyPair,
+	WasmEncapsulation,
 } = await import(glue);
 
 const S = sizes();
@@ -67,12 +69,28 @@ describe("keygen / encapsulate / decapsulate round-trip", () => {
 		expect(decapsulate(secretKey, ciphertext)).toEqual(sharedSecret);
 	});
 
-	it("returns plain records with enumerable fields", () => {
+	it("returns generated result records", () => {
 		const keyPair = generateKey();
-		expect(Object.keys(keyPair).sort()).toEqual(["publicKey", "secretKey"]);
+		expect(keyPair).toBeInstanceOf(WasmKeyPair);
+		expect(keyPair.publicKey).toBe(keyPair.publicKey);
 
 		const result = encapsulate(keyPair.publicKey);
-		expect(Object.keys(result).sort()).toEqual(["ciphertext", "sharedSecret"]);
+		expect(result).toBeInstanceOf(WasmEncapsulation);
+		expect(result.sharedSecret).toBe(result.sharedSecret);
+	});
+
+	it("keeps extracted arrays usable after explicit disposal", () => {
+		const keyPair = generateKey();
+		const { publicKey, secretKey } = keyPair;
+		keyPair.free();
+		expect(publicKey.length).toBe(S.publicKey);
+		expect(secretKey.length).toBe(S.secretKey);
+
+		const result = encapsulate(publicKey);
+		const { ciphertext, sharedSecret } = result;
+		result.free();
+		expect(ciphertext.length).toBe(S.ciphertext);
+		expect(sharedSecret.length).toBe(S.sharedSecret);
 	});
 });
 

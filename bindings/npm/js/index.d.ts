@@ -5,14 +5,13 @@
  * bundlers) plus a `bundler` target, with a tiny `node.js` shim that seeds the
  * web glue from `node:fs` for Node. No CommonJS ships. `package.json`
  * conditional `exports` route each environment to the right entry. This
- * declaration file types the common surface shared by all entries; it overrides
- * the generated `.d.ts` (which types tuple returns as bare `object`).
+ * declaration file types the common surface shared by all entries.
  *
  * The function names mirror the upstream Rust API, translated to camelCase:
  * upstream `generate_key` → `generateKey`, `EncapsulationKey::encapsulate` →
  * `encapsulate(publicKey)`, etc. Types are represented by their canonical
- * serialized byte form (`Uint8Array`), and tuple returns become objects with
- * named fields matching the key role.
+ * serialized byte form (`Uint8Array`), and multi-valued operations return
+ * generated records with named fields matching the key role.
  */
 
 // ---------------------------------------------------------------------------
@@ -33,16 +32,28 @@ export interface Sizes {
 	readonly compressedSecretKey: number;
 }
 
-/** Keypair, as returned by {@link generateKey} and friends. */
-export interface KeyPair {
+/**
+ * Generated keypair backed by a wasm-bindgen result record.
+ * Call `free()` after extracting its arrays for deterministic resource release.
+ */
+export class WasmKeyPair {
+	private constructor();
 	readonly publicKey: Uint8Array;
 	readonly secretKey: Uint8Array;
+	free(): void;
+	[Symbol.dispose](): void;
 }
 
-/** Encapsulation result, as returned by {@link encapsulate} and friends. */
-export interface Encapsulated {
+/**
+ * Generated encapsulation result backed by a wasm-bindgen result record.
+ * Call `free()` after extracting its arrays for deterministic resource release.
+ */
+export class WasmEncapsulation {
+	private constructor();
 	readonly ciphertext: Uint8Array;
 	readonly sharedSecret: Uint8Array;
+	free(): void;
+	[Symbol.dispose](): void;
 }
 
 // ---------------------------------------------------------------------------
@@ -68,7 +79,9 @@ export type SyncInitInput = BufferSource | WebAssembly.Module;
  * ```ts
  * import init, { generateKey } from "sntrup761";
  * await init();
- * const { publicKey } = generateKey();
+ * const keyPair = generateKey();
+ * const { publicKey } = keyPair;
+ * keyPair.free();
  * ```
  */
 export default function init(
@@ -92,13 +105,13 @@ export function sizes(): Sizes;
 // ---------------------------------------------------------------------------
 
 /** Generate a keypair using host-provided randomness. */
-export function generateKey(): KeyPair;
+export function generateKey(): WasmKeyPair;
 
 /**
  * Deterministically generate a keypair from a 32-byte seed. The same seed
  * always yields the same keypair.
  */
-export function generateKeyFromSeed(seed: Uint8Array): KeyPair;
+export function generateKeyFromSeed(seed: Uint8Array): WasmKeyPair;
 
 /**
  * Derive the public key embedded in a full secret key, without exposing any
@@ -110,7 +123,7 @@ export function derivePublicKey(secretKey: Uint8Array): Uint8Array;
 export function generateCompressedSecretKey(): Uint8Array;
 
 /** Expand a compressed secret key into the full keypair. */
-export function expandCompressedSecretKey(compressedSecretKey: Uint8Array): KeyPair;
+export function expandCompressedSecretKey(compressedSecretKey: Uint8Array): WasmKeyPair;
 
 // ---------------------------------------------------------------------------
 // Encapsulation (ecap)
@@ -120,7 +133,7 @@ export function expandCompressedSecretKey(compressedSecretKey: Uint8Array): KeyP
  * Encapsulate a public key using host-provided randomness.
  * @throws if `publicKey` is not exactly 1158 bytes.
  */
-export function encapsulate(publicKey: Uint8Array): Encapsulated;
+export function encapsulate(publicKey: Uint8Array): WasmEncapsulation;
 
 /**
  * Deterministically encapsulate from a 32-byte seed. The same `publicKey` and
@@ -129,7 +142,7 @@ export function encapsulate(publicKey: Uint8Array): Encapsulated;
 export function encapsulateDeterministic(
 	publicKey: Uint8Array,
 	seed: Uint8Array,
-): Encapsulated;
+): WasmEncapsulation;
 
 // ---------------------------------------------------------------------------
 // Decapsulation (dcap)
