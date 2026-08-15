@@ -98,7 +98,7 @@ mod ecap {
 
     #[test]
     fn named_encapsulation_api_matches_tuple_api() {
-        let public_key = generate_key_pair_from_seed([0x24; SEED_SIZE]).encapsulation_key;
+        let public_key = EncapsulationKey::from([0u8; PUBLIC_KEY_SIZE]);
         let seed = [0x42; SEED_SIZE];
         let encapsulation = public_key.encapsulation_from_seed(seed);
         let (ciphertext, shared_secret) = public_key.encapsulate_deterministic(seed);
