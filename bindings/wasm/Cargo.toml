@@ -1,0 +1,21 @@
+[package]
+name = "sntrup761-wasm"
+version = "0.4.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+description = "WebAssembly adapter for the sntrup761 crate"
+repository = "https://github.com/mikelodder7/sntrup761"
+publish = false
+
+[lib]
+name = "sntrup761"
+crate-type = ["cdylib"]
+
+[dependencies]
+getrandom = { version = "0.4", features = ["wasm_js"] }
+js-sys = "0.3"
+sntrup761 = { path = "../..", features = ["std", "kgen", "ecap", "dcap"] }
+wasm-bindgen = "0.2"
+
+[package.metadata.wasm-pack.profile.release]
+wasm-opt = ["-Oz"]
