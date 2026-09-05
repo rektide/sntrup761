@@ -33,6 +33,23 @@ mod kgen {
     }
 
     #[test]
+    fn named_key_pair_api_matches_tuple_api() {
+        let seed = [0x42; SEED_SIZE];
+        let pair = generate_key_pair_from_seed(seed);
+        let (public_key, secret_key) = generate_key_from_seed(seed);
+
+        assert_eq!(pair.encapsulation_key, public_key);
+        assert!(pair.decapsulation_key == secret_key);
+
+        let tuple: (EncapsulationKey, DecapsulationKey) = pair.into();
+        let pair = KeyPair::from(tuple);
+        assert_eq!(
+            pair.encapsulation_key,
+            EncapsulationKey::from(&pair.decapsulation_key)
+        );
+    }
+
+    #[test]
     fn compressed_key_generate_and_expand() {
         let csk = CompressedDecapsulationKey::generate(rand::rng());
         let (pk, sk) = csk.expand();
@@ -77,6 +94,21 @@ mod ecap {
         let (ct2, ss2) = pk.encapsulate_deterministic(seed);
         assert_eq!(ct1, ct2);
         assert!(ss1 == ss2);
+    }
+
+    #[test]
+    fn named_encapsulation_api_matches_tuple_api() {
+        let public_key = EncapsulationKey::from([0u8; PUBLIC_KEY_SIZE]);
+        let seed = [0x42; SEED_SIZE];
+        let encapsulation = public_key.encapsulation_from_seed(seed);
+        let (ciphertext, shared_secret) = public_key.encapsulate_deterministic(seed);
+
+        assert_eq!(encapsulation.ciphertext, ciphertext);
+        assert!(encapsulation.shared_secret == shared_secret);
+
+        let tuple: (Ciphertext, SharedSecret) = encapsulation.into();
+        let encapsulation = Encapsulation::from(tuple);
+        assert_eq!(encapsulation.ciphertext, ciphertext);
     }
 }
 
