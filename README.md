@@ -87,15 +87,15 @@ sntrup761 = { version = "0.4", default-features = false, features = ["dcap"] }
 use sntrup761::*;
 
 // Key generation
-let (public_key, private_key) = generate_key(rand::rng());
+let kp = generate_key(rand::rng());
 
 // Encapsulation (sender side)
-let (cipher_text, shared_secret_sender) = public_key.encapsulate(rand::rng());
+let enc = kp.encapsulation_key.encapsulate(rand::rng());
 
 // Decapsulation (receiver side — implicit rejection: always returns a key)
-let shared_secret_receiver = private_key.decapsulate(&cipher_text);
+let shared_secret_receiver = kp.decapsulation_key.decapsulate(&enc.ciphertext);
 
-assert!(shared_secret_sender == shared_secret_receiver);
+assert!(enc.shared_secret == shared_secret_receiver);
 ```
 
 ### Deterministic key generation
@@ -106,10 +106,10 @@ Useful for deriving the same keypair from stored entropy:
 use sntrup761::*;
 
 let seed = [0x42u8; 32]; // must come from a cryptographically secure source
-let (pk1, sk1) = generate_key_from_seed(seed);
-let (pk2, sk2) = generate_key_from_seed(seed);
-assert_eq!(pk1, pk2);
-assert!(sk1 == sk2);
+let pair1 = generate_key_from_seed(seed);
+let pair2 = generate_key_from_seed(seed);
+assert_eq!(pair1.encapsulation_key, pair2.encapsulation_key);
+assert!(pair1.decapsulation_key == pair2.decapsulation_key);
 ```
 
 ### Deterministic encapsulation
@@ -119,12 +119,12 @@ Produces the same ciphertext and shared secret from a given seed and public key:
 ```rust
 use sntrup761::*;
 
-let (pk, _sk) = generate_key(rand::rng());
+let kp = generate_key(rand::rng());
 let seed = [0x42u8; 32]; // must come from a cryptographically secure source
-let (ct1, ss1) = pk.encapsulate_deterministic(seed);
-let (ct2, ss2) = pk.encapsulate_deterministic(seed);
-assert_eq!(ct1, ct2);
-assert!(ss1 == ss2);
+let enc1 = kp.encapsulation_key.encapsulate_deterministic(seed);
+let enc2 = kp.encapsulation_key.encapsulate_deterministic(seed);
+assert_eq!(enc1.ciphertext, enc2.ciphertext);
+assert!(enc1.shared_secret == enc2.shared_secret);
 ```
 
 ### Compressed decapsulation key
@@ -135,12 +135,12 @@ Store only 32 bytes instead of the full 1763-byte secret key:
 use sntrup761::*;
 
 let compressed = CompressedDecapsulationKey::generate(rand::rng());
-let (pk, sk) = compressed.expand();
+let pair = compressed.expand();
 
 // Or decapsulate directly (re-expands the full key each time)
-let (ct, ss) = pk.encapsulate(rand::rng());
-let ss2 = compressed.decapsulate(&ct);
-assert!(ss == ss2);
+let enc = pair.encapsulation_key.encapsulate(rand::rng());
+let ss2 = compressed.decapsulate(&enc.ciphertext);
+assert!(enc.shared_secret == ss2);
 ```
 
 ### Serialization with serde
@@ -156,10 +156,10 @@ Keys and ciphertexts serialize to hex in human-readable formats (JSON) and raw b
 ```rust,ignore
 use sntrup761::*;
 
-let (pk, sk) = generate_key(rand::rng());
-let json = serde_json::to_string(&pk).unwrap();
+let kp = generate_key(rand::rng());
+let json = serde_json::to_string(&kp.encapsulation_key).unwrap();
 let pk2: EncapsulationKey = serde_json::from_str(&json).unwrap();
-assert_eq!(pk, pk2);
+assert_eq!(kp.encapsulation_key, pk2);
 ```
 
 ## WebAssembly
@@ -188,19 +188,19 @@ use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
 pub fn keygen() -> Vec<u8> {
-    let (pk, _sk) = generate_key(rand::rng());
-    pk.as_ref().to_vec()
+    let kp = generate_key(rand::rng());
+    kp.encapsulation_key.as_ref().to_vec()
 }
 
 #[wasm_bindgen]
 pub fn encapsulate(pk_bytes: &[u8]) -> Result<Vec<u8>, JsError> {
     let pk = EncapsulationKey::try_from(pk_bytes)
         .map_err(|e| JsError::new(&format!("{e}")))?;
-    let (ct, ss) = pk.encapsulate(rand::rng());
+    let enc = pk.encapsulate(rand::rng());
 
     // Return ciphertext || shared_secret
-    let mut out = ct.as_ref().to_vec();
-    out.extend_from_slice(ss.as_ref());
+    let mut out = enc.ciphertext.as_ref().to_vec();
+    out.extend_from_slice(enc.shared_secret.as_ref());
     Ok(out)
 }
 

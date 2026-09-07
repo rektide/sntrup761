@@ -10,10 +10,10 @@ mod tests {
     #[test]
     fn keygen_encap_decap_roundtrip() {
         for _ in 0..5 {
-            let (pk, sk) = generate_key(rand::rng());
-            let (ct, ss_encap) = pk.encapsulate(rand::rng());
-            let ss_decap = sk.decapsulate(&ct);
-            assert!(ss_encap == ss_decap, "shared secrets must match");
+            let kp = generate_key(rand::rng());
+            let enc = kp.encapsulation_key.encapsulate(rand::rng());
+            let ss_decap = kp.decapsulation_key.decapsulate(&enc.ciphertext);
+            assert!(enc.shared_secret == ss_decap, "shared secrets must match");
         }
     }
 
@@ -22,22 +22,22 @@ mod tests {
     fn implicit_rejection() {
         // Decapsulation with corrupted ciphertext should still return a key
         // (not panic or return an error), but a DIFFERENT key.
-        let (pk, sk) = generate_key(rand::rng());
-        let (ct, ss_encap) = pk.encapsulate(rand::rng());
+        let kp = generate_key(rand::rng());
+        let enc = kp.encapsulation_key.encapsulate(rand::rng());
         // Corrupt the ciphertext
         let mut ct_bytes = [0u8; CIPHERTEXT_SIZE];
-        ct_bytes.copy_from_slice(ct.as_ref());
+        ct_bytes.copy_from_slice(enc.ciphertext.as_ref());
         ct_bytes[0] ^= 0xFF;
         ct_bytes[100] ^= 0x42;
         let ct_bad = Ciphertext::from(ct_bytes);
-        let ss_decap = sk.decapsulate(&ct_bad);
+        let ss_decap = kp.decapsulation_key.decapsulate(&ct_bad);
         // Should return a valid key, but different from the encapsulated one
         assert!(
-            ss_encap != ss_decap,
+            enc.shared_secret != ss_decap,
             "corrupted CT must produce different key"
         );
         // Key should be deterministic for the same corrupted CT + SK
-        let ss_decap2 = sk.decapsulate(&ct_bad);
+        let ss_decap2 = kp.decapsulation_key.decapsulate(&ct_bad);
         assert!(
             ss_decap == ss_decap2,
             "repeated decap must be deterministic"
@@ -47,40 +47,46 @@ mod tests {
     #[cfg(all(feature = "kgen", feature = "ecap", feature = "dcap"))]
     #[test]
     fn wrong_secret_key_gives_different_key() {
-        let (pk1, _sk1) = generate_key(rand::rng());
-        let (_pk2, sk2) = generate_key(rand::rng());
-        let (ct, ss_encap) = pk1.encapsulate(rand::rng());
-        let ss_decap = sk2.decapsulate(&ct);
-        assert!(ss_encap != ss_decap, "wrong SK must produce different key");
+        let kp1 = generate_key(rand::rng());
+        let kp2 = generate_key(rand::rng());
+        let enc = kp1.encapsulation_key.encapsulate(rand::rng());
+        let ss_decap = kp2.decapsulation_key.decapsulate(&enc.ciphertext);
+        assert!(
+            enc.shared_secret != ss_decap,
+            "wrong SK must produce different key"
+        );
     }
 
     #[cfg(all(feature = "kgen", feature = "ecap", feature = "dcap"))]
     #[test]
     fn constant_time_decap_always_returns_key() {
         // Verify that decapsulate always returns SHARED_SECRET_SIZE bytes
-        let (pk, sk) = generate_key(rand::rng());
-        let (ct, _ss) = pk.encapsulate(rand::rng());
-        let result = sk.decapsulate(&ct);
+        let kp = generate_key(rand::rng());
+        let enc = kp.encapsulation_key.encapsulate(rand::rng());
+        let result = kp.decapsulation_key.decapsulate(&enc.ciphertext);
         assert_eq!(result.as_ref().len(), SHARED_SECRET_SIZE);
 
         // Even with garbage ciphertext
         let garbage_ct = Ciphertext::from([0xAB_u8; CIPHERTEXT_SIZE]);
-        let result2 = sk.decapsulate(&garbage_ct);
+        let result2 = kp.decapsulation_key.decapsulate(&garbage_ct);
         assert_eq!(result2.as_ref().len(), SHARED_SECRET_SIZE);
     }
 
     #[cfg(feature = "kgen")]
     #[test]
     fn generate_key_from_seed_is_deterministic() {
-        let seed = [0xABu8; 32];
-        let (pk1, sk1) = generate_key_from_seed(seed);
-        let (pk2, sk2) = generate_key_from_seed(seed);
-        assert_eq!(pk1, pk2);
-        assert!(sk1 == sk2, "same seed must produce same SK");
+        let seed = [0xABu8; SEED_SIZE];
+        let pair1 = generate_key_from_seed(seed);
+        let pair2 = generate_key_from_seed(seed);
+        assert_eq!(pair1.encapsulation_key, pair2.encapsulation_key);
+        assert!(
+            pair1.decapsulation_key == pair2.decapsulation_key,
+            "same seed must produce same SK"
+        );
 
         // Different seed produces different key
-        let (pk3, _sk3) = generate_key_from_seed([0xCDu8; 32]);
-        assert_ne!(pk1, pk3);
+        let pair3 = generate_key_from_seed([0xCDu8; SEED_SIZE]);
+        assert_ne!(pair1.encapsulation_key, pair3.encapsulation_key);
     }
 
     #[cfg(feature = "dcap")]
@@ -138,40 +144,46 @@ mod tests {
     #[cfg(all(feature = "kgen", feature = "ecap", feature = "dcap"))]
     #[test]
     fn encapsulation_key_from_decapsulation_key() {
-        let (pk, sk) = generate_key(rand::rng());
-        let pk_from_sk = EncapsulationKey::from(&sk);
-        assert_eq!(pk, pk_from_sk);
+        let kp = generate_key(rand::rng());
+        let pk_from_sk = EncapsulationKey::from(&kp.decapsulation_key);
+        assert_eq!(kp.encapsulation_key, pk_from_sk);
 
         // Encapsulating with the extracted key should produce a valid shared secret
-        let (ct, ss_encap) = pk_from_sk.encapsulate(rand::rng());
-        let ss_decap = sk.decapsulate(&ct);
-        assert!(ss_encap == ss_decap, "shared secrets must match");
+        let enc = pk_from_sk.encapsulate(rand::rng());
+        let ss_decap = kp.decapsulation_key.decapsulate(&enc.ciphertext);
+        assert!(enc.shared_secret == ss_decap, "shared secrets must match");
     }
 
     #[cfg(all(feature = "kgen", feature = "ecap", feature = "dcap"))]
     #[test]
     fn compressed_decapsulation_key_roundtrip() {
         let csk = CompressedDecapsulationKey::generate(rand::rng());
-        let (pk, sk) = csk.expand();
+        let pair = csk.expand();
 
         // Encapsulate with the expanded public key
-        let (ct, ss_encap) = pk.encapsulate(rand::rng());
+        let enc = pair.encapsulation_key.encapsulate(rand::rng());
 
         // Decapsulate with the expanded secret key
-        let ss_decap = sk.decapsulate(&ct);
+        let ss_decap = pair.decapsulation_key.decapsulate(&enc.ciphertext);
         assert!(
-            ss_encap == ss_decap,
+            enc.shared_secret == ss_decap,
             "shared secrets must match after expand"
         );
 
         // Convenience decapsulate directly from compressed key
-        let ss_decap2 = csk.decapsulate(&ct);
-        assert!(ss_encap == ss_decap2, "convenience decapsulate must match");
+        let ss_decap2 = csk.decapsulate(&enc.ciphertext);
+        assert!(
+            enc.shared_secret == ss_decap2,
+            "convenience decapsulate must match"
+        );
 
         // Second expand produces the same keypair
-        let (pk2, sk2) = csk.expand();
-        assert_eq!(pk, pk2);
-        assert!(sk == sk2, "expand must be deterministic");
+        let pair2 = csk.expand();
+        assert_eq!(pair.encapsulation_key, pair2.encapsulation_key);
+        assert!(
+            pair.decapsulation_key == pair2.decapsulation_key,
+            "expand must be deterministic"
+        );
     }
 
     #[cfg(feature = "kgen")]
@@ -182,8 +194,8 @@ mod tests {
         let csk2 = CompressedDecapsulationKey::try_from(bytes.as_slice()).unwrap();
         assert!(csk == csk2, "roundtrip through bytes must preserve key");
 
-        let (pk1, _) = csk.expand();
-        let (pk2, _) = csk2.expand();
+        let pk1 = csk.expand().encapsulation_key;
+        let pk2 = csk2.expand().encapsulation_key;
         assert_eq!(pk1, pk2);
     }
 
@@ -194,7 +206,7 @@ mod tests {
         #[cfg(feature = "kgen")]
         #[test]
         fn json_roundtrip_encapsulation_key() {
-            let (pk, _sk) = generate_key(rand::rng());
+            let pk = generate_key(rand::rng()).encapsulation_key;
             let json = serde_json::to_string(&pk).expect("serialize pk");
             // Human-readable format should be a hex string
             let parsed: serde_json::Value = serde_json::from_str(&json).unwrap();
@@ -207,7 +219,7 @@ mod tests {
         #[cfg(feature = "kgen")]
         #[test]
         fn json_roundtrip_decapsulation_key() {
-            let (_pk, sk) = generate_key(rand::rng());
+            let sk = generate_key(rand::rng()).decapsulation_key;
             let json = serde_json::to_string(&sk).expect("serialize sk");
             let sk2: DecapsulationKey = serde_json::from_str(&json).expect("deserialize sk");
             assert!(sk == sk2, "decapsulation keys must match");
@@ -216,8 +228,8 @@ mod tests {
         #[cfg(all(feature = "kgen", feature = "ecap"))]
         #[test]
         fn json_roundtrip_ciphertext() {
-            let (pk, _sk) = generate_key(rand::rng());
-            let (ct, _ss) = pk.encapsulate(rand::rng());
+            let pk = generate_key(rand::rng()).encapsulation_key;
+            let ct = pk.encapsulate(rand::rng()).ciphertext;
             let json = serde_json::to_string(&ct).expect("serialize ct");
             let parsed: serde_json::Value = serde_json::from_str(&json).unwrap();
             assert!(parsed.is_string(), "ct should serialize as hex string");
@@ -229,8 +241,8 @@ mod tests {
         #[cfg(all(feature = "kgen", feature = "ecap"))]
         #[test]
         fn json_roundtrip_shared_secret() {
-            let (pk, _sk) = generate_key(rand::rng());
-            let (_ct, ss) = pk.encapsulate(rand::rng());
+            let pk = generate_key(rand::rng()).encapsulation_key;
+            let ss = pk.encapsulate(rand::rng()).shared_secret;
             let json = serde_json::to_string(&ss).expect("serialize ss");
             let parsed: serde_json::Value = serde_json::from_str(&json).unwrap();
             assert!(parsed.is_string(), "ss should serialize as hex string");
@@ -242,7 +254,7 @@ mod tests {
         #[cfg(feature = "kgen")]
         #[test]
         fn postcard_roundtrip_encapsulation_key() {
-            let (pk, _sk) = generate_key(rand::rng());
+            let pk = generate_key(rand::rng()).encapsulation_key;
             let bytes = postcard::to_stdvec(&pk).expect("serialize pk");
             let pk2: EncapsulationKey = postcard::from_bytes(&bytes).expect("deserialize pk");
             assert_eq!(pk, pk2);
@@ -251,7 +263,7 @@ mod tests {
         #[cfg(feature = "kgen")]
         #[test]
         fn postcard_roundtrip_decapsulation_key() {
-            let (_pk, sk) = generate_key(rand::rng());
+            let sk = generate_key(rand::rng()).decapsulation_key;
             let bytes = postcard::to_stdvec(&sk).expect("serialize sk");
             let sk2: DecapsulationKey = postcard::from_bytes(&bytes).expect("deserialize sk");
             assert!(sk == sk2, "decapsulation keys must match");
@@ -260,8 +272,8 @@ mod tests {
         #[cfg(all(feature = "kgen", feature = "ecap"))]
         #[test]
         fn postcard_roundtrip_ciphertext() {
-            let (pk, _sk) = generate_key(rand::rng());
-            let (ct, _ss) = pk.encapsulate(rand::rng());
+            let pk = generate_key(rand::rng()).encapsulation_key;
+            let ct = pk.encapsulate(rand::rng()).ciphertext;
             let bytes = postcard::to_stdvec(&ct).expect("serialize ct");
             let ct2: Ciphertext = postcard::from_bytes(&bytes).expect("deserialize ct");
             assert_eq!(ct, ct2);
@@ -270,8 +282,8 @@ mod tests {
         #[cfg(all(feature = "kgen", feature = "ecap"))]
         #[test]
         fn postcard_roundtrip_shared_secret() {
-            let (pk, _sk) = generate_key(rand::rng());
-            let (_ct, ss) = pk.encapsulate(rand::rng());
+            let pk = generate_key(rand::rng()).encapsulation_key;
+            let ss = pk.encapsulate(rand::rng()).shared_secret;
             let bytes = postcard::to_stdvec(&ss).expect("serialize ss");
             let ss2: SharedSecret = postcard::from_bytes(&bytes).expect("deserialize ss");
             assert!(ss == ss2, "shared secrets must match");
@@ -289,19 +301,22 @@ mod tests {
         #[test]
         fn json_full_kem_roundtrip() {
             // Serialize all components, deserialize, and verify KEM still works
-            let (pk, sk) = generate_key(rand::rng());
-            let (ct, ss_encap) = pk.encapsulate(rand::rng());
+            let kp = generate_key(rand::rng());
+            let enc = kp.encapsulation_key.encapsulate(rand::rng());
 
-            let pk_json = serde_json::to_string(&pk).unwrap();
-            let sk_json = serde_json::to_string(&sk).unwrap();
-            let ct_json = serde_json::to_string(&ct).unwrap();
+            let pk_json = serde_json::to_string(&kp.encapsulation_key).unwrap();
+            let sk_json = serde_json::to_string(&kp.decapsulation_key).unwrap();
+            let ct_json = serde_json::to_string(&enc.ciphertext).unwrap();
 
             let sk2: DecapsulationKey = serde_json::from_str(&sk_json).unwrap();
             let ct2: Ciphertext = serde_json::from_str(&ct_json).unwrap();
             let _pk2: EncapsulationKey = serde_json::from_str(&pk_json).unwrap();
 
             let ss_decap = sk2.decapsulate(&ct2);
-            assert!(ss_encap == ss_decap, "KEM roundtrip through JSON must work");
+            assert!(
+                enc.shared_secret == ss_decap,
+                "KEM roundtrip through JSON must work"
+            );
         }
     }
 }

@@ -22,15 +22,15 @@
 //! use sntrup761::*;
 //!
 //! // Key generation
-//! let (pk, sk) = generate_key(rand::rng());
+//! let kp = generate_key(rand::rng());
 //!
 //! // Key encapsulation
-//! let (ct, ss_sender) = pk.encapsulate(rand::rng());
+//! let enc = kp.encapsulation_key.encapsulate(rand::rng());
 //!
 //! // Key decapsulation
-//! let ss_receiver = sk.decapsulate(&ct);
+//! let ss_receiver = kp.decapsulation_key.decapsulate(&enc.ciphertext);
 //!
-//! assert!(ss_sender == ss_receiver);
+//! assert!(enc.shared_secret == ss_receiver);
 //! ```
 //!
 //! ## Use Cases
@@ -88,6 +88,12 @@ pub const CIPHERTEXT_SIZE: usize = 1039;
 /// Size in bytes of a shared secret.
 pub const SHARED_SECRET_SIZE: usize = 32;
 
+/// Size in bytes of a deterministic operation seed.
+pub const SEED_SIZE: usize = 32;
+
+/// Size in bytes of a compressed decapsulation key.
+pub const COMPRESSED_SECRET_KEY_SIZE: usize = SEED_SIZE;
+
 const P: usize = 761;
 const Q: usize = 4591;
 const W: usize = 286;
@@ -126,6 +132,24 @@ impl Debug for SharedSecret {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         f.write_str("***FILTERED***")
     }
+}
+
+/// A generated encapsulation and decapsulation key pair.
+#[derive(Clone, Debug)]
+pub struct KeyPair {
+    /// Encapsulation (public) key.
+    pub encapsulation_key: EncapsulationKey,
+    /// Decapsulation (secret) key.
+    pub decapsulation_key: DecapsulationKey,
+}
+
+/// The ciphertext and shared secret produced by encapsulation.
+#[derive(Clone, Debug)]
+pub struct Encapsulation {
+    /// Ciphertext to send to the holder of the decapsulation key.
+    pub ciphertext: Ciphertext,
+    /// Shared secret established with the recipient.
+    pub shared_secret: SharedSecret,
 }
 
 macro_rules! impl_conversions {
@@ -252,17 +276,21 @@ impl From<&DecapsulationKey> for EncapsulationKey {
 #[cfg(feature = "ecap")]
 impl EncapsulationKey {
     /// Encapsulates this public key.
-    /// Returns a ciphertext and shared secret.
+    /// Returns the ciphertext and shared secret as an [`Encapsulation`].
     /// # Example
     /// ```
     /// use sntrup761::*;
-    /// let (public_key, _private_key) = generate_key(rand::rng());
-    /// let (cipher_text, shared_secret) = public_key.encapsulate(rand::rng());
+    /// let kp = generate_key(rand::rng());
+    /// let enc = kp.encapsulation_key.encapsulate(rand::rng());
     /// ```
-    pub fn encapsulate(&self, mut rng: impl CryptoRng) -> (Ciphertext, SharedSecret) {
+    pub fn encapsulate(&self, mut rng: impl CryptoRng) -> Encapsulation {
         let mut r = [0i8; P];
         zx::random::random_tsmall(&mut r, &mut rng);
-        utils::create_cipher(r, &self.0)
+        let (ciphertext, shared_secret) = utils::create_cipher(r, &self.0);
+        Encapsulation {
+            ciphertext,
+            shared_secret,
+        }
     }
 
     /// Deterministic encapsulation from a 32-byte seed.
@@ -274,14 +302,14 @@ impl EncapsulationKey {
     /// # Example
     /// ```
     /// use sntrup761::*;
-    /// let (pk, _sk) = generate_key(rand::rng());
-    /// let seed = [0x42u8; 32];
-    /// let (ct1, ss1) = pk.encapsulate_deterministic(seed);
-    /// let (ct2, ss2) = pk.encapsulate_deterministic(seed);
-    /// assert_eq!(ct1, ct2);
-    /// assert!(ss1 == ss2);
+    /// let kp = generate_key(rand::rng());
+    /// let seed = [0x42u8; SEED_SIZE];
+    /// let enc1 = kp.encapsulation_key.encapsulate_deterministic(seed);
+    /// let enc2 = kp.encapsulation_key.encapsulate_deterministic(seed);
+    /// assert_eq!(enc1.ciphertext, enc2.ciphertext);
+    /// assert!(enc1.shared_secret == enc2.shared_secret);
     /// ```
-    pub fn encapsulate_deterministic(&self, seed: [u8; 32]) -> (Ciphertext, SharedSecret) {
+    pub fn encapsulate_deterministic(&self, seed: [u8; SEED_SIZE]) -> Encapsulation {
         let rng = rand_chacha::ChaCha20Rng::from_seed(seed);
         self.encapsulate(rng)
     }
@@ -296,10 +324,10 @@ impl DecapsulationKey {
     /// # Example
     /// ```
     /// use sntrup761::*;
-    /// let (public_key, private_key) = generate_key(rand::rng());
-    /// let (cipher_text, shared_secret_encap) = public_key.encapsulate(rand::rng());
-    /// let shared_secret_decap = private_key.decapsulate(&cipher_text);
-    /// assert!(shared_secret_encap == shared_secret_decap);
+    /// let kp = generate_key(rand::rng());
+    /// let enc = kp.encapsulation_key.encapsulate(rand::rng());
+    /// let shared_secret_decap = kp.decapsulation_key.decapsulate(&enc.ciphertext);
+    /// assert!(enc.shared_secret == shared_secret_decap);
     /// ```
     pub fn decapsulate(&self, cstr: &Ciphertext) -> SharedSecret {
         SharedSecret(utils::decapsulate_inner(&cstr.0, &self.0))
@@ -330,12 +358,12 @@ impl Eq for SharedSecret {}
 /// It must be kept secret and protected with the same care.
 /// Zeroized on drop.
 #[derive(Clone, Zeroize, ZeroizeOnDrop)]
-pub struct CompressedDecapsulationKey(pub(crate) [u8; 32]);
+pub struct CompressedDecapsulationKey(pub(crate) [u8; COMPRESSED_SECRET_KEY_SIZE]);
 
-impl_conversions!(CompressedDecapsulationKey, 32);
+impl_conversions!(CompressedDecapsulationKey, COMPRESSED_SECRET_KEY_SIZE);
 
 #[cfg(feature = "serde")]
-impl_serde!(CompressedDecapsulationKey, 32);
+impl_serde!(CompressedDecapsulationKey, COMPRESSED_SECRET_KEY_SIZE);
 
 impl ConstantTimeEq for CompressedDecapsulationKey {
     fn ct_eq(&self, other: &Self) -> subtle::Choice {
@@ -363,16 +391,16 @@ impl CompressedDecapsulationKey {
     /// ```
     /// use sntrup761::*;
     /// let csk = CompressedDecapsulationKey::generate(rand::rng());
-    /// let (pk, sk) = csk.expand();
+    /// let pair = csk.expand();
     /// ```
     pub fn generate(mut rng: impl CryptoRng) -> Self {
-        let mut seed = [0u8; 32];
+        let mut seed = [0u8; COMPRESSED_SECRET_KEY_SIZE];
         rng.fill_bytes(&mut seed);
         Self(seed)
     }
 
     /// Expands this seed into the full keypair.
-    pub fn expand(&self) -> (EncapsulationKey, DecapsulationKey) {
+    pub fn expand(&self) -> KeyPair {
         generate_key_from_seed(self.0)
     }
 }
@@ -385,7 +413,7 @@ impl CompressedDecapsulationKey {
     /// If decapsulating multiple ciphertexts, use [`expand`](Self::expand)
     /// once and call [`DecapsulationKey::decapsulate`] on each.
     pub fn decapsulate(&self, cstr: &Ciphertext) -> SharedSecret {
-        let (_ek, dk) = self.expand();
+        let dk = self.expand().decapsulation_key;
         dk.decapsulate(cstr)
     }
 }
@@ -395,9 +423,10 @@ impl CompressedDecapsulationKey {
 /// # Example
 /// ```
 /// use sntrup761::*;
-/// let (public_key, private_key) = generate_key(rand::rng());
+/// let pair = generate_key(rand::rng());
+/// let (pk, sk) = (pair.encapsulation_key, pair.decapsulation_key);
 /// ```
-pub fn generate_key(mut rng: impl CryptoRng) -> (EncapsulationKey, DecapsulationKey) {
+pub fn generate_key(mut rng: impl CryptoRng) -> KeyPair {
     let mut g = [0i8; P];
     let mut gr = loop {
         zx::random::random_small(&mut g, &mut rng);
@@ -413,14 +442,17 @@ pub fn generate_key(mut rng: impl CryptoRng) -> (EncapsulationKey, Decapsulation
     let mut rho = [0u8; SMALL_ENCODE_SIZE];
     rng.fill_bytes(&mut rho);
 
-    let result = utils::derive_key(f, g, gr, rho);
+    let (encapsulation_key, decapsulation_key) = utils::derive_key(f, g, gr, rho);
 
     f.zeroize();
     g.zeroize();
     gr.zeroize();
     rho.zeroize();
 
-    result
+    KeyPair {
+        encapsulation_key,
+        decapsulation_key,
+    }
 }
 
 #[cfg(feature = "kgen")]
@@ -433,13 +465,13 @@ pub fn generate_key(mut rng: impl CryptoRng) -> (EncapsulationKey, Decapsulation
 /// # Example
 /// ```
 /// use sntrup761::*;
-/// let seed = [0x42u8; 32];
-/// let (pk1, sk1) = generate_key_from_seed(seed);
-/// let (pk2, sk2) = generate_key_from_seed(seed);
-/// assert_eq!(pk1, pk2);
-/// assert!(sk1 == sk2);
+/// let seed = [0x42u8; SEED_SIZE];
+/// let pair1 = generate_key_from_seed(seed);
+/// let pair2 = generate_key_from_seed(seed);
+/// assert_eq!(pair1.encapsulation_key, pair2.encapsulation_key);
+/// assert!(pair1.decapsulation_key == pair2.decapsulation_key);
 /// ```
-pub fn generate_key_from_seed(seed: [u8; 32]) -> (EncapsulationKey, DecapsulationKey) {
+pub fn generate_key_from_seed(seed: [u8; SEED_SIZE]) -> KeyPair {
     let rng = rand_chacha::ChaCha20Rng::from_seed(seed);
     generate_key(rng)
 }

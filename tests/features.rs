@@ -18,38 +18,38 @@ mod kgen {
 
     #[test]
     fn generate_key_available() {
-        let (pk, sk) = generate_key(rand::rng());
-        assert_eq!(pk.as_ref().len(), PUBLIC_KEY_SIZE);
-        assert_eq!(sk.as_ref().len(), SECRET_KEY_SIZE);
+        let pair = generate_key(rand::rng());
+        assert_eq!(pair.encapsulation_key.as_ref().len(), PUBLIC_KEY_SIZE);
+        assert_eq!(pair.decapsulation_key.as_ref().len(), SECRET_KEY_SIZE);
     }
 
     #[test]
     fn generate_key_from_seed_available() {
         let seed = [0x42u8; 32];
-        let (pk1, sk1) = generate_key_from_seed(seed);
-        let (pk2, sk2) = generate_key_from_seed(seed);
-        assert_eq!(pk1, pk2);
-        assert!(sk1 == sk2);
+        let pair1 = generate_key_from_seed(seed);
+        let pair2 = generate_key_from_seed(seed);
+        assert_eq!(pair1.encapsulation_key, pair2.encapsulation_key);
+        assert!(pair1.decapsulation_key == pair2.decapsulation_key);
     }
 
     #[test]
     fn compressed_key_generate_and_expand() {
         let csk = CompressedDecapsulationKey::generate(rand::rng());
-        let (pk, sk) = csk.expand();
-        assert_eq!(pk.as_ref().len(), PUBLIC_KEY_SIZE);
-        assert_eq!(sk.as_ref().len(), SECRET_KEY_SIZE);
+        let pair = csk.expand();
+        assert_eq!(pair.encapsulation_key.as_ref().len(), PUBLIC_KEY_SIZE);
+        assert_eq!(pair.decapsulation_key.as_ref().len(), SECRET_KEY_SIZE);
 
         // expand is deterministic
-        let (pk2, sk2) = csk.expand();
-        assert_eq!(pk, pk2);
-        assert!(sk == sk2);
+        let pair2 = csk.expand();
+        assert_eq!(pair.encapsulation_key, pair2.encapsulation_key);
+        assert!(pair.decapsulation_key == pair2.decapsulation_key);
     }
 
     #[test]
     fn encapsulation_key_from_decapsulation_key() {
-        let (pk, sk) = generate_key(rand::rng());
-        let pk_from_sk = EncapsulationKey::from(&sk);
-        assert_eq!(pk, pk_from_sk);
+        let pair = generate_key(rand::rng());
+        let pk_from_sk = EncapsulationKey::from(&pair.decapsulation_key);
+        assert_eq!(pair.encapsulation_key, pk_from_sk);
     }
 }
 
@@ -64,19 +64,19 @@ mod ecap {
     #[test]
     fn encapsulate_available() {
         let pk = EncapsulationKey::from([0u8; PUBLIC_KEY_SIZE]);
-        let (ct, ss) = pk.encapsulate(rand::rng());
-        assert_eq!(ct.as_ref().len(), CIPHERTEXT_SIZE);
-        assert_eq!(ss.as_ref().len(), SHARED_SECRET_SIZE);
+        let enc = pk.encapsulate(rand::rng());
+        assert_eq!(enc.ciphertext.as_ref().len(), CIPHERTEXT_SIZE);
+        assert_eq!(enc.shared_secret.as_ref().len(), SHARED_SECRET_SIZE);
     }
 
     #[test]
     fn encapsulate_deterministic_available() {
         let pk = EncapsulationKey::from([0u8; PUBLIC_KEY_SIZE]);
         let seed = [0x42u8; 32];
-        let (ct1, ss1) = pk.encapsulate_deterministic(seed);
-        let (ct2, ss2) = pk.encapsulate_deterministic(seed);
-        assert_eq!(ct1, ct2);
-        assert!(ss1 == ss2);
+        let enc1 = pk.encapsulate_deterministic(seed);
+        let enc2 = pk.encapsulate_deterministic(seed);
+        assert_eq!(enc1.ciphertext, enc2.ciphertext);
+        assert!(enc1.shared_secret == enc2.shared_secret);
     }
 }
 
@@ -107,10 +107,10 @@ mod kgen_ecap {
 
     #[test]
     fn generate_then_encapsulate() {
-        let (pk, _sk) = generate_key(rand::rng());
-        let (ct, ss) = pk.encapsulate(rand::rng());
-        assert_eq!(ct.as_ref().len(), CIPHERTEXT_SIZE);
-        assert_eq!(ss.as_ref().len(), SHARED_SECRET_SIZE);
+        let pair = generate_key(rand::rng());
+        let enc = pair.encapsulation_key.encapsulate(rand::rng());
+        assert_eq!(enc.ciphertext.as_ref().len(), CIPHERTEXT_SIZE);
+        assert_eq!(enc.shared_secret.as_ref().len(), SHARED_SECRET_SIZE);
     }
 }
 
@@ -121,12 +121,12 @@ mod kgen_dcap {
     #[test]
     fn compressed_key_decapsulate() {
         let csk = CompressedDecapsulationKey::generate(rand::rng());
-        let (pk, _sk) = csk.expand();
+        let pair = csk.expand();
         // Need ecap to produce a valid ciphertext, so use raw bytes
         let ct = Ciphertext::from([0u8; CIPHERTEXT_SIZE]);
         let ss = csk.decapsulate(&ct);
         assert_eq!(ss.as_ref().len(), SHARED_SECRET_SIZE);
-        let _ = pk;
+        let _ = pair;
     }
 }
 
@@ -136,18 +136,18 @@ mod full {
 
     #[test]
     fn full_roundtrip() {
-        let (pk, sk) = generate_key(rand::rng());
-        let (ct, ss_enc) = pk.encapsulate(rand::rng());
-        let ss_dec = sk.decapsulate(&ct);
-        assert!(ss_enc == ss_dec);
+        let pair = generate_key(rand::rng());
+        let enc = pair.encapsulation_key.encapsulate(rand::rng());
+        let ss_dec = pair.decapsulation_key.decapsulate(&enc.ciphertext);
+        assert!(enc.shared_secret == ss_dec);
     }
 
     #[test]
     fn compressed_full_roundtrip() {
         let csk = CompressedDecapsulationKey::generate(rand::rng());
-        let (pk, _sk) = csk.expand();
-        let (ct, ss_enc) = pk.encapsulate(rand::rng());
-        let ss_dec = csk.decapsulate(&ct);
-        assert!(ss_enc == ss_dec);
+        let pair = csk.expand();
+        let enc = pair.encapsulation_key.encapsulate(rand::rng());
+        let ss_dec = csk.decapsulate(&enc.ciphertext);
+        assert!(enc.shared_secret == ss_dec);
     }
 }

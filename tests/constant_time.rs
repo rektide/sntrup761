@@ -180,14 +180,14 @@ fn make_seed(base: u8, index: usize) -> [u8; 32] {
 #[ignore]
 fn timing_decap_valid_vs_invalid() {
     // Generate a fixed keypair
-    let (pk, sk) = generate_key_from_seed([0x11; 32]);
+    let kp = generate_key_from_seed([0x11; 32]);
+    let (pk, sk) = (&kp.encapsulation_key, &kp.decapsulation_key);
 
     // Class A: valid ciphertexts
     let valid_cts: Vec<Ciphertext> = (0..SAMPLES_PER_CLASS)
         .map(|i| {
             let seed = make_seed(0xAA, i);
-            let (ct, _ss) = pk.encapsulate_deterministic(seed);
-            ct
+            pk.encapsulate_deterministic(seed).ciphertext
         })
         .collect();
 
@@ -195,7 +195,7 @@ fn timing_decap_valid_vs_invalid() {
     let invalid_cts: Vec<Ciphertext> = (0..SAMPLES_PER_CLASS)
         .map(|i| {
             let seed = make_seed(0xBB, i);
-            let (ct, _ss) = pk.encapsulate_deterministic(seed);
+            let ct = pk.encapsulate_deterministic(seed).ciphertext;
             let mut bytes = [0u8; CIPHERTEXT_SIZE];
             bytes.copy_from_slice(ct.as_ref());
             // Corrupt at bytes 0, 100, 500, 900
@@ -233,14 +233,16 @@ fn timing_decap_valid_vs_invalid() {
 #[test]
 #[ignore]
 fn timing_decap_valid_vs_garbage() {
-    let (pk, sk) = generate_key_from_seed([0x22; 32]);
+    let kp = generate_key_from_seed([0x22; 32]);
+    let sk = &kp.decapsulation_key;
 
     // Class A: valid ciphertexts
     let valid_cts: Vec<Ciphertext> = (0..SAMPLES_PER_CLASS)
         .map(|i| {
             let seed = make_seed(0xCC, i);
-            let (ct, _ss) = pk.encapsulate_deterministic(seed);
-            ct
+            kp.encapsulation_key
+                .encapsulate_deterministic(seed)
+                .ciphertext
         })
         .collect();
 
@@ -282,14 +284,16 @@ fn timing_decap_valid_vs_garbage() {
 #[test]
 #[ignore]
 fn timing_decap_different_valid() {
-    let (pk, sk) = generate_key_from_seed([0x33; 32]);
+    let kp = generate_key_from_seed([0x33; 32]);
+    let sk = &kp.decapsulation_key;
 
     // Class A: valid CTs from seed group A
     let cts_a: Vec<Ciphertext> = (0..SAMPLES_PER_CLASS)
         .map(|i| {
             let seed = make_seed(0xDD, i);
-            let (ct, _ss) = pk.encapsulate_deterministic(seed);
-            ct
+            kp.encapsulation_key
+                .encapsulate_deterministic(seed)
+                .ciphertext
         })
         .collect();
 
@@ -297,8 +301,9 @@ fn timing_decap_different_valid() {
     let cts_b: Vec<Ciphertext> = (0..SAMPLES_PER_CLASS)
         .map(|i| {
             let seed = make_seed(0xEE, i);
-            let (ct, _ss) = pk.encapsulate_deterministic(seed);
-            ct
+            kp.encapsulation_key
+                .encapsulate_deterministic(seed)
+                .ciphertext
         })
         .collect();
 
@@ -360,7 +365,7 @@ fn timing_keygen_different_seeds() {
 #[test]
 #[ignore]
 fn timing_encap_different_seeds() {
-    let (pk, _sk) = generate_key_from_seed([0x55; 32]);
+    let pk = generate_key_from_seed([0x55; 32]).encapsulation_key;
 
     // Class A: encapsulation seeds from group A
     let seeds_a: Vec<[u8; 32]> = (0..SAMPLES_PER_CLASS).map(|i| make_seed(0xC0, i)).collect();

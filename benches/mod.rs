@@ -8,13 +8,14 @@ fn key_gen_bench(c: &mut Criterion) {
 }
 
 fn encapsulate_bench(c: &mut Criterion) {
-    let (pk, _sk) = generate_key(rand::rng());
+    let pk = generate_key(rand::rng()).encapsulation_key;
     c.bench_function("encapsulate", |b| b.iter(|| pk.encapsulate(rand::rng())));
 }
 
 fn decapsulate_bench(c: &mut Criterion) {
-    let (pk, sk) = generate_key(rand::rng());
-    let (ct, _k) = pk.encapsulate(rand::rng());
+    let kp = generate_key(rand::rng());
+    let ct = kp.encapsulation_key.encapsulate(rand::rng()).ciphertext;
+    let sk = &kp.decapsulation_key;
     c.bench_function("decapsulate", |b| b.iter(|| sk.decapsulate(&ct)));
 }
 
