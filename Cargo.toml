@@ -10,6 +10,7 @@ documentation = "https://docs.rs/crate/sntrup761"
 categories = ["algorithms", "cryptography"]
 readme = "README.md"
 edition = "2024"
+exclude = ["/bindings"]
 
 [features]
 default = ["kgen", "ecap", "dcap"]
