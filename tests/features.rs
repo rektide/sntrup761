@@ -51,6 +51,28 @@ mod kgen {
         let pk_from_sk = EncapsulationKey::from(&pair.decapsulation_key);
         assert_eq!(pair.encapsulation_key, pk_from_sk);
     }
+
+    #[test]
+    fn key_pair_named_result() {
+        let seed = [0x42u8; SEED_SIZE];
+        let pair = generate_key_from_seed(seed);
+        assert_eq!(pair.encapsulation_key.as_ref().len(), PUBLIC_KEY_SIZE);
+        assert_eq!(pair.decapsulation_key.as_ref().len(), SECRET_KEY_SIZE);
+        // The public key half is recoverable from the secret key half
+        assert_eq!(
+            pair.encapsulation_key,
+            EncapsulationKey::from(&pair.decapsulation_key)
+        );
+    }
+
+    #[test]
+    fn seed_size_constants() {
+        assert_eq!(SEED_SIZE, 32);
+        assert_eq!(COMPRESSED_SECRET_KEY_SIZE, SEED_SIZE);
+        // Compressed decapsulation keys store exactly one seed
+        let csk = CompressedDecapsulationKey::from([0u8; COMPRESSED_SECRET_KEY_SIZE]);
+        assert_eq!(csk.as_ref().len(), SEED_SIZE);
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -77,6 +99,14 @@ mod ecap {
         let enc2 = pk.encapsulate_deterministic(seed);
         assert_eq!(enc1.ciphertext, enc2.ciphertext);
         assert!(enc1.shared_secret == enc2.shared_secret);
+    }
+
+    #[test]
+    fn encapsulation_named_result() {
+        let pk = EncapsulationKey::from([0u8; PUBLIC_KEY_SIZE]);
+        let enc = pk.encapsulate(rand::rng());
+        assert_eq!(enc.ciphertext.as_ref().len(), CIPHERTEXT_SIZE);
+        assert_eq!(enc.shared_secret.as_ref().len(), SHARED_SECRET_SIZE);
     }
 }
 
