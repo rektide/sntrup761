@@ -1,0 +1,70 @@
+name: Publish npm package
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable
+        with:
+          toolchain: stable
+          targets: wasm32-unknown-unknown
+      - uses: taiki-e/install-action@5bf6ce016fd2e72eefc647cbca1e4213f65955b8 # v2.87.5
+        with:
+          tool: wasm-pack@0.14.0
+          fallback: none
+      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
+        with:
+          version: 11
+          run_install: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "24"
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - name: Verify tag matches package version
+        working-directory: bindings/npm
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          PACKAGE_VERSION="$(node -p "require('./package.json').version")"
+          test "$RELEASE_TAG" = "v$PACKAGE_VERSION" || {
+            echo "Tag $RELEASE_TAG does not match package version $PACKAGE_VERSION" >&2
+            exit 1
+          }
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+        working-directory: bindings/npm
+      - name: Build
+        run: pnpm build
+        working-directory: bindings/npm
+      - name: Typecheck
+        run: pnpm typecheck
+        working-directory: bindings/npm
+      - name: Test
+        run: pnpm test
+        working-directory: bindings/npm
+      # Bootstrap the package with one manual publish. Then configure npm
+      # trusted publishing for this repository and the exact workflow filename
+      # npm-publish.yml before creating subsequent release tags.
+      - name: Publish
+        run: npm publish ./pkg
+        working-directory: bindings/npm
