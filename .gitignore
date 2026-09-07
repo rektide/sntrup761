@@ -1,3 +1,7 @@
 /target
 **/*.rs.bk
 Cargo.lock
+
+# JS / wasm build artifacts
+/bindings/npm/node_modules
+/bindings/npm/pkg
